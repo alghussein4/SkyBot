@@ -16,10 +16,16 @@ cd SkyBot
 .\setup.ps1
 ```
 
+If PowerShell refuses to run the script, use:
+`powershell -ExecutionPolicy Bypass -File .\setup.ps1`
+
 `setup.ps1` creates the `SkyBotVenv` virtual environment, installs the
-dependencies, builds the document index, and puts a **SkyBot** shortcut on the
-Desktop. Point it at your own documentation folder with
-`.\setup.ps1 -DocsDir "D:\YourDocs"` (default: `X:\SkyTech`).
+dependencies, and puts a **SkyBot** shortcut on the Desktop.
+
+**The document index ships with this repository**, so a clone is immediately
+useful — you do not need the original documents. To index your own documents
+instead, delete `data/index/` and run
+`.\setup.ps1 -DocsDir "D:\YourDocs"`.
 
 ## Daily use
 
@@ -131,11 +137,15 @@ X:\SkyBot
 
 - **`.env` / API keys** — each user enters their own key in the app; it is
   stored in their Windows profile, never in the project.
-- **`data/index/`** — the built index contains the *extracted text* of the
-  source documents (SAP courseware, internal material). It stays local and is
-  rebuilt with `python -m app.ingest`.
+- **`data/index/bm25.pkl`** — the search cache is a pickle, and loading a
+  pickle from a repository would be a code-execution risk. It is rebuilt from
+  `chunks.jsonl` in under a second on first run.
 - **`data/webref/`** — cached pages from help.sap.com / erpref.com, re-fetched
   on demand.
+
+> ⚠️ **Keep this repository private.** `data/index/chunks.jsonl` *is* committed
+> (so clones work out of the box) and it contains the extracted text of SAP's
+> copyrighted TB1000/TB1100/TB1200 courseware and internal SkyTech material.
 - **`data/knowledge/`** — knowledge-base entries are per-user runtime content.
 - **`SkyBotVenv/`** — recreated by `setup.ps1`.
 

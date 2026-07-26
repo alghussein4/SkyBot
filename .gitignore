@@ -13,10 +13,17 @@ launcher.log
 server.out.log
 server.err.log
 
-# Built/generated data. IMPORTANT: the index contains the extracted TEXT of the
-# source documents (SAP courseware, internal SkyTech material). Keep it out of
-# the repository — it is rebuilt locally by `python -m app.ingest`.
-data/index/
+# The document index (data/index/chunks.jsonl) IS committed, so a clone works
+# immediately without needing the source documents.
+# IMPORTANT: it contains the extracted TEXT of SAP courseware and internal
+# SkyTech material — keep this repository PRIVATE.
+#
+# The BM25 search cache is a pickle; it is rebuilt from chunks.jsonl in under a
+# second on first run, so it is never committed (loading a pickle from a repo
+# would be a code-execution risk).
+data/index/bm25.pkl
+
+# Cached pages from help.sap.com / erpref.com — re-fetched on demand.
 data/webref/
 
 # Knowledge-base entries are per-user runtime content, not app source.

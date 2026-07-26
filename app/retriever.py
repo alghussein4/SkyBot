@@ -130,14 +130,31 @@ class Retriever:
             pickle.dump(self.bm25, f)
 
     def load(self) -> bool:
+        """Load the index. Only chunks.jsonl is required — the BM25 search
+        cache is rebuilt from it (<1s) when missing, so the repository never
+        has to ship a pickle file (which would execute code on load)."""
         chunks_path = self.index_dir / "chunks.jsonl"
-        bm25_path = self.index_dir / "bm25.pkl"
-        if not (chunks_path.exists() and bm25_path.exists()):
+        if not chunks_path.exists():
             return False
         with open(chunks_path, encoding="utf-8") as f:
             self.chunks = [json.loads(line) for line in f if line.strip()]
-        with open(bm25_path, "rb") as f:
-            self.bm25 = pickle.load(f)
+
+        bm25_path = self.index_dir / "bm25.pkl"
+        if bm25_path.exists():
+            try:
+                with open(bm25_path, "rb") as f:
+                    self.bm25 = pickle.load(f)
+                return True
+            except Exception:
+                pass  # stale or corrupt cache — fall through and rebuild
+
+        self.bm25 = BM25Index()
+        self.bm25.build([c["text"] for c in self.chunks])
+        try:
+            with open(bm25_path, "wb") as f:
+                pickle.dump(self.bm25, f)
+        except OSError:
+            pass  # read-only install folder: just rebuild on each start
         return True
 
     # ------------------------------------------------------------ build/query
