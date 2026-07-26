@@ -1,0 +1,29 @@
+# SECRETS — never commit. The Gemini API key lives here.
+.env
+
+# Virtual environment (rebuilt from requirements.txt)
+SkyBotVenv/
+
+# Python cruft
+__pycache__/
+*.py[cod]
+
+# Runtime logs
+launcher.log
+server.out.log
+server.err.log
+
+# Built/generated data. IMPORTANT: the index contains the extracted TEXT of the
+# source documents (SAP courseware, internal SkyTech material). Keep it out of
+# the repository — it is rebuilt locally by `python -m app.ingest`.
+data/index/
+data/webref/
+
+# Knowledge-base entries are per-user runtime content, not app source.
+data/knowledge/*
+!data/knowledge/.gitkeep
+
+# Installer build output
+build/
+dist/
+installer/Output/

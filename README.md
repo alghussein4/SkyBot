@@ -1,0 +1,149 @@
+# ☁️ SkyBot — SAP Business One HANA Assistant
+
+A local RAG (Retrieval-Augmented Generation) prototype that answers SAP B1,
+HANA SQL, Crystal Reports, and Power BI questions from SkyTech's internal
+documentation — with a "never empty-handed" fallback to standard SAP B1
+knowledge, clearly labeled.
+
+> **Status: working prototype.** Runs entirely on the user's own machine —
+> no server, no company infrastructure. Requires Windows and Python 3.11+.
+
+## Install
+
+```powershell
+git clone <this-repo> SkyBot
+cd SkyBot
+.\setup.ps1
+```
+
+`setup.ps1` creates the `SkyBotVenv` virtual environment, installs the
+dependencies, builds the document index, and puts a **SkyBot** shortcut on the
+Desktop. Point it at your own documentation folder with
+`.\setup.ps1 -DocsDir "D:\YourDocs"` (default: `X:\SkyTech`).
+
+## Daily use
+
+**Double-click the SkyBot icon on the Desktop.** It silently starts the server
+if it isn't already running (cleaning up any crashed instance first) and opens
+SkyBot in its own app window — no browser tabs or address bar.
+
+On first launch it asks for a **free AI key**, with step-by-step instructions.
+See *API key* below.
+
+| File | Purpose |
+|---|---|
+| `setup.ps1` | One-time install (venv, dependencies, index, shortcut) |
+| `SkyBot.vbs` / `SkyBot.ps1` | The launcher behind the Desktop shortcut |
+| `SkyBotStop.ps1` | Stops the background server |
+| `run.ps1` | Runs the server in a terminal instead (for development) |
+| `tools/make_icon.py` | Regenerates `skybot.ico` |
+
+The app is served at **http://localhost:8977**.
+
+## What it does
+
+1. **Ingestion** (`app/ingest.py`) — scans `X:\SkyTech` (PDF, PPTX incl.
+   speaker notes, DOCX), chunks the text, and builds a BM25 index in
+   `data/index/`. Re-run it whenever documents change:
+   `SkyBotVenv\Scripts\python.exe -m app.ingest`
+2. **Retrieval** (`app/retriever.py`) — pure-Python BM25 with SAP-domain
+   synonym expansion (AR→receivables, GRPO→goods receipt PO, …).
+3. **Schema grounding** (`app/sap_schema.py` + `app/webref.py`) — SQL-flavored
+   questions get a curated quick-reference PLUS the **official schema fetched
+   live** from the SAP B1 10.0 SDK Help (help.sap.com) and erpref.com (9.3 —
+   adds FK relations and value meanings). Any of the ~2,800 standard tables
+   mentioned in a question is fetched on demand and cached forever in
+   `data/webref/`, so each table costs one download ever and works offline
+   afterwards. The official B1 10.0 table index (name → description) is also
+   in the search index, so "which table stores X?" gets official answers.
+   *Production upgrade path:* add live `SYS.TABLE_COLUMNS` from the customer's
+   HANA for UDFs/UDTs.
+4. **Answering** (`app/llm.py`) — tiered "never empty-handed" prompt:
+   grounded answer with `[n]` citations first; labeled general-SAP-knowledge
+   fallback second; never a bare "I don't know".
+5. **Expert Knowledge Base** (`app/knowledge.py`) — the "➕ Add Knowledge"
+   button in the UI. Senior consultants write their experience (title, topic,
+   author, content); each entry is saved as markdown in `data/knowledge/`,
+   indexed **immediately** (no restart), ranked **above** the standard
+   courseware (1.3× boost), listed/deletable via "📚 Knowledge", and preserved
+   across re-ingestions.
+6. **UI** (`static/index.html`) — streaming chat with a live sources panel
+   showing which documents and schema tables informed each answer; RTL-aware
+   for Arabic questions and answers.
+
+## API key — per user, entered once
+
+On first launch SkyBot shows a welcome box asking for an AI key, with
+step-by-step instructions for getting a free Google Gemini one. The key is
+**verified against the provider before it is accepted** (so a typo is caught
+immediately, not on the first question), then saved to:
+
+```
+%APPDATA%\SkyBot\config.json
+```
+
+That location is deliberate: it is per-Windows-user and writable without admin
+rights, so it works when the app itself is installed read-only in Program
+Files, it is not shared between people on the same machine, and it **survives
+app upgrades and reinstalls**. The user never re-enters the key.
+
+The ⚙️ button in the header reopens the box to replace or remove the key.
+Anthropic (`sk-ant-…`) and Groq (`gsk_…`) keys are accepted too — the provider
+is detected from the key format.
+
+Key resolution order: `config.json` → `.env` (developer convenience, not
+shipped) → environment variables. With no key at all, SkyBot still runs in
+extractive mode.
+
+## LLM providers
+
+SkyBot auto-detects the best available provider at startup (see `.env.example`):
+
+| Priority | Provider | Needs | Notes |
+|---|---|---|---|
+| 1 | Anthropic Claude | `ANTHROPIC_API_KEY` | Best quality (default model: `claude-opus-4-8`) |
+| 2 | Groq | `GROQ_API_KEY` | Free tier, Llama 3.3 70B |
+| 3 | Gemini | `GEMINI_API_KEY` | Free tier |
+| 4 | Ollama | local install | Fully offline |
+| 5 | Extractive | nothing | No LLM: quotes the best passages with sources |
+
+Copy `.env.example` → `.env`, add a key, restart. The header pill in the UI
+shows which "brain" is active.
+
+## Project layout
+
+```
+X:\SkyBot
+├── SkyBotVenv\          # isolated Python venv (nothing installed globally)
+├── app\
+│   ├── extractors.py    # PDF/PPTX/DOCX text extraction (no heavy deps)
+│   ├── ingest.py        # corpus scan + chunking + index build
+│   ├── retriever.py     # BM25 index
+│   ├── sap_schema.py    # curated SAP B1 schema + question routing
+│   ├── llm.py           # provider chain + tiered prompt
+│   └── server.py        # FastAPI + SSE streaming
+├── static\index.html    # chat UI
+├── data\index\          # built index (chunks.jsonl + bm25.pkl)
+└── run.ps1              # one-command launcher
+```
+
+## What is NOT in this repository (deliberately)
+
+- **`.env` / API keys** — each user enters their own key in the app; it is
+  stored in their Windows profile, never in the project.
+- **`data/index/`** — the built index contains the *extracted text* of the
+  source documents (SAP courseware, internal material). It stays local and is
+  rebuilt with `python -m app.ingest`.
+- **`data/webref/`** — cached pages from help.sap.com / erpref.com, re-fetched
+  on demand.
+- **`data/knowledge/`** — knowledge-base entries are per-user runtime content.
+- **`SkyBotVenv/`** — recreated by `setup.ps1`.
+
+## Prototype limits & next steps
+
+- Retrieval is lexical (BM25). Next: add dense embeddings (fastembed/bge) as
+  a hybrid signal.
+- Schema reference is curated, not live. Next: `hdbcli` + read-only HANA user
+  for `get_schema` / `EXPLAIN PLAN` SQL validation (agentic tools).
+- Single-user, localhost only. Next: auth + a small shared gateway holding
+  API keys, per the laptop-deployment plan.

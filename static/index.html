@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyBot — SAP B1 Assistant</title>
+<style>
+  :root {
+    --bg: #0d1220; --panel: #151c30; --panel2: #1b2440; --border: #27314f;
+    --text: #e7ecf7; --muted: #8b96b3; --accent: #4f8ef7; --accent2: #35c28f;
+    --user: #23345e; --code: #0a0f1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 "Segoe UI", system-ui, sans-serif;
+         background: var(--bg); color: var(--text); height: 100vh; display: flex;
+         flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px;
+           background: var(--panel); border-bottom: 1px solid var(--border); }
+  header .logo { width: 34px; height: 34px; border-radius: 9px; display: grid;
+                 place-items: center; background: linear-gradient(135deg, var(--accent), #7b5cf0);
+                 font-size: 18px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .sub { font-size: 12px; color: var(--muted); }
+  #status { margin-left: auto; font-size: 12px; color: var(--muted);
+            background: var(--panel2); border: 1px solid var(--border);
+            padding: 5px 12px; border-radius: 999px; }
+  #status b { color: var(--accent2); font-weight: 600; }
+  main { flex: 1; display: flex; overflow: hidden; }
+  #chatcol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #chat { flex: 1; overflow-y: auto; padding: 22px 8%; }
+  .msg { max-width: 860px; margin: 0 auto 16px; }
+  .msg .who { font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+              color: var(--muted); margin-bottom: 4px; }
+  .msg .bubble { padding: 12px 16px; border-radius: 12px; background: var(--panel);
+                 border: 1px solid var(--border); overflow-wrap: break-word; }
+  .msg.user .bubble { background: var(--user); }
+  .bubble p { margin: .4em 0; }
+  .bubble h1,.bubble h2,.bubble h3 { margin: .7em 0 .3em; font-size: 1.05em; color: #bcd0f7; }
+  .bubble ul,.bubble ol { margin: .3em 0 .3em 1.4em; padding: 0; }
+  .bubble code { background: var(--code); padding: 1px 6px; border-radius: 5px;
+                 font: 13px Consolas, monospace; color: #9fd0ff; }
+  .bubble pre { background: var(--code); border: 1px solid var(--border); padding: 12px;
+                border-radius: 9px; overflow-x: auto; }
+  .bubble pre code { background: none; padding: 0; }
+  .bubble blockquote { margin: .5em 0; padding: 6px 12px; border-left: 3px solid var(--accent);
+                       background: var(--panel2); border-radius: 0 8px 8px 0; color: #c3cde6; }
+  .bubble table { border-collapse: collapse; margin: .5em 0; font-size: 13.5px; }
+  .bubble th,.bubble td { border: 1px solid var(--border); padding: 4px 10px; }
+  .cite { color: var(--accent); font-weight: 600; }
+  #sources { width: 320px; border-left: 1px solid var(--border); background: var(--panel);
+             overflow-y: auto; padding: 16px; display: none; }
+  #sources h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted);
+                text-transform: uppercase; letter-spacing: .06em; }
+  .src { border: 1px solid var(--border); background: var(--panel2); border-radius: 9px;
+         padding: 9px 11px; margin-bottom: 8px; font-size: 12.5px; }
+  .src .n { color: var(--accent); font-weight: 700; }
+  .src .u { color: var(--muted); }
+  .chip { display: inline-block; background: #23345e; border-radius: 6px; padding: 1px 8px;
+          margin: 2px 4px 0 0; font: 12px Consolas, monospace; color: #9fd0ff; }
+  footer { padding: 14px 8% 18px; background: var(--bg); }
+  #inputrow { max-width: 860px; margin: 0 auto; display: flex; gap: 10px; }
+  #q { flex: 1; resize: none; background: var(--panel); color: var(--text);
+       border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+       font: inherit; outline: none; min-height: 48px; max-height: 160px; }
+  #q:focus { border-color: var(--accent); }
+  #send { background: var(--accent); color: #fff; border: 0; border-radius: 12px;
+          padding: 0 22px; font: 600 15px inherit; cursor: pointer; }
+  #send:disabled { opacity: .5; cursor: default; }
+  .hint { max-width: 860px; margin: 6px auto 0; font-size: 11.5px; color: var(--muted);
+          text-align: center; }
+  .suggestions { max-width: 860px; margin: 30px auto; display: grid; gap: 10px;
+                 grid-template-columns: 1fr 1fr; }
+  .sug { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+         padding: 12px 14px; font-size: 13.5px; color: #c3cde6; cursor: pointer; }
+  .sug:hover { border-color: var(--accent); }
+  .typing { color: var(--muted); font-size: 13px; }
+  .hbtn { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+          border-radius: 9px; padding: 6px 14px; font: 600 13px "Segoe UI", sans-serif;
+          cursor: pointer; }
+  .hbtn:hover { border-color: var(--accent); }
+  .hbtn.primary { background: var(--accent2); border-color: var(--accent2); color: #06281c; }
+  #overlay { position: fixed; inset: 0; background: rgba(5,8,16,.72); display: none;
+             align-items: center; justify-content: center; z-index: 50; }
+  #overlay.open { display: flex; }
+  .modal { width: min(680px, 92vw); max-height: 88vh; overflow-y: auto;
+           background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+           padding: 22px; }
+  .modal h2 { margin: 0 0 4px; font-size: 17px; }
+  .modal .note { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal input, .modal select, .modal textarea {
+      width: 100%; background: var(--panel2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font: 14px "Segoe UI", sans-serif; outline: none; }
+  .modal input:focus, .modal textarea:focus { border-color: var(--accent); }
+  .modal textarea { min-height: 160px; resize: vertical; font-family: inherit; }
+  .modal .row { display: flex; gap: 10px; }
+  .modal .row > div { flex: 1; }
+  .modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+  .kbentry { border: 1px solid var(--border); background: var(--panel2); border-radius: 9px;
+             padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+  .kbentry .t { font-weight: 600; }
+  .kbentry .m { color: var(--muted); font-size: 11.5px; margin: 2px 0 4px; }
+  .kbentry .del { float: right; background: none; border: none; color: #e06c75;
+                  cursor: pointer; font-size: 12px; }
+  .steps { background: var(--panel2); border: 1px solid var(--border); border-radius: 9px;
+           padding: 11px 13px; margin: 12px 0 4px; font-size: 13px; }
+  .steps code { background: var(--code); padding: 1px 5px; border-radius: 4px;
+                font: 12px Consolas, monospace; color: #9fd0ff; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+           background: var(--accent2); color: #06281c; font-weight: 600; font-size: 13.5px;
+           padding: 10px 20px; border-radius: 999px; display: none; z-index: 60; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">☁️</div>
+  <div>
+    <h1>SkyBot</h1>
+    <div class="sub">SAP Business One HANA Assistant · SkyTech</div>
+  </div>
+  <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
+    <button class="hbtn primary" id="kbAddBtn">➕ Add Knowledge</button>
+    <button class="hbtn" id="kbListBtn">📚 Knowledge</button>
+    <button class="hbtn" id="setBtn" title="API key settings">⚙️</button>
+    <div id="status">connecting…</div>
+  </div>
+</header>
+<main>
+  <div id="chatcol">
+    <div id="chat">
+      <div class="suggestions" id="sugs">
+        <div class="sug">How do I create a Goods Receipt PO in SAP B1?</div>
+        <div class="sug">Write a HANA SQL query for open A/R invoices per customer with totals</div>
+        <div class="sug">What are User-Defined Fields and how do I add one?</div>
+        <div class="sug">How do approval processes work in SAP Business One?</div>
+      </div>
+    </div>
+    <footer>
+      <div id="inputrow">
+        <textarea id="q" rows="1" dir="auto" placeholder="Ask about SAP B1, HANA SQL, Crystal Reports, Power BI…"></textarea>
+        <button id="send">Send</button>
+      </div>
+      <div class="hint">SkyBot answers from SkyTech's internal documentation first, then falls back to standard SAP B1 knowledge — clearly labeled.</div>
+    </footer>
+  </div>
+  <div id="sources"><h3>Sources</h3><div id="srclist"></div></div>
+</main>
+
+<div id="overlay">
+  <div class="modal" id="modalAdd" style="display:none">
+    <h2>➕ Add to the Knowledge Base</h2>
+    <div class="note">Write your experience here — a solved case, a gotcha, a query pattern, a best practice.
+      It becomes searchable immediately and is ranked <b>above</b> the standard documentation.</div>
+    <label>Title *</label>
+    <input id="kbTitle" placeholder="e.g. Fixing rounding differences on A/R Invoices with FC customers">
+    <div class="row">
+      <div><label>Topic</label><select id="kbTopic"></select></div>
+      <div><label>Author</label><input id="kbAuthor" placeholder="your name (optional)"></div>
+    </div>
+    <label>Your knowledge *</label>
+    <textarea id="kbContent" dir="auto" placeholder="Describe the situation, the cause, and the exact solution steps or SQL. Markdown is fine."></textarea>
+    <div class="actions">
+      <button class="hbtn" id="kbCancel">Cancel</button>
+      <button class="hbtn primary" id="kbSave">Save to Knowledge Base</button>
+    </div>
+  </div>
+  <div class="modal" id="modalKey" style="display:none">
+    <h2 id="keyHeading">🔑 Connect your AI key</h2>
+    <div class="note" id="keyIntro">
+      SkyBot uses your own free Google Gemini key, so you get your own quota and nothing is shared.
+      It is saved on this computer only — you enter it once.
+    </div>
+    <div class="steps" id="keySteps">
+      <b>How to get a free key (takes ~2 minutes):</b>
+      <ol style="margin:6px 0 0 1.2em; padding:0; font-size:13px; line-height:1.7">
+        <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--accent)">aistudio.google.com/apikey</a> and sign in with your Google account.</li>
+        <li>Click <b>Create API key</b>.</li>
+        <li>Copy the key (it starts with <code>AIza…</code>) and paste it below.</li>
+      </ol>
+    </div>
+    <label>API key</label>
+    <input id="keyInput" type="password" placeholder="AIza… (or an Anthropic / Groq key)" autocomplete="off">
+    <label style="display:flex; align-items:center; gap:7px; margin-top:8px; cursor:pointer">
+      <input type="checkbox" id="keyShow" style="width:auto"> <span>Show key</span>
+    </label>
+    <div id="keyStatus" style="margin-top:10px; font-size:13px"></div>
+    <div class="actions">
+      <button class="hbtn" id="keyRemove" style="margin-right:auto; display:none">Remove key</button>
+      <button class="hbtn" id="keySkip">Continue without a key</button>
+      <button class="hbtn primary" id="keySave">Verify &amp; Save</button>
+    </div>
+  </div>
+  <div class="modal" id="modalList" style="display:none">
+    <h2>📚 Knowledge Base Entries</h2>
+    <div class="note">Entries added by the team. Each one is indexed into retrieval with priority ranking.</div>
+    <div id="kbEntries"></div>
+    <div class="actions"><button class="hbtn" id="kbClose">Close</button></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const chat = document.getElementById("chat");
+const q = document.getElementById("q");
+const send = document.getElementById("send");
+const srcPanel = document.getElementById("sources");
+const srcList = document.getElementById("srclist");
+let history = [];
+
+fetch("/api/status").then(r => r.json()).then(s => {
+  document.getElementById("status").innerHTML =
+    `🧠 <b>${s.provider}</b> · ${s.model} · ${s.documents} docs / ${s.chunks} chunks`;
+});
+
+function esc(t) { return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+// Minimal markdown renderer (headings, bold, code, lists, quotes, tables, citations)
+function md(src) {
+  const codeBlocks = [];
+  src = src.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    codeBlocks.push(`<pre><code>${esc(code)}</code></pre>`);
+    return `\u0000${codeBlocks.length - 1}\u0000`;
+  });
+  let html = esc(src)
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    .replace(/^### (.*)$/gm, "<h3>$1</h3>")
+    .replace(/^## (.*)$/gm, "<h2>$1</h2>")
+    .replace(/^# (.*)$/gm, "<h1>$1</h1>")
+    .replace(/\[(\d+)\]/g, '<span class="cite">[$1]</span>');
+  // tables
+  html = html.replace(/((?:^\|.*\|\s*$\n?)+)/gm, block => {
+    const rows = block.trim().split("\n").filter(r => !/^\|[\s:|-]+\|$/.test(r));
+    if (rows.length < 2) return block;
+    const cells = r => r.split("|").slice(1, -1).map(c => c.trim());
+    let t = "<table><tr>" + cells(rows[0]).map(c => `<th>${c}</th>`).join("") + "</tr>";
+    for (const r of rows.slice(1)) t += "<tr>" + cells(r).map(c => `<td>${c}</td>`).join("") + "</tr>";
+    return t + "</table>";
+  });
+  // lists & quotes & paragraphs
+  const lines = html.split("\n");
+  let out = "", inUl = false, inOl = false;
+  for (const line of lines) {
+    if (/^\s*[-*•] /.test(line)) { if (!inUl) { out += "<ul>"; inUl = true; } out += `<li>${line.replace(/^\s*[-*•] /, "")}</li>`; continue; }
+    if (/^\s*\d+[.)] /.test(line)) { if (!inOl) { out += "<ol>"; inOl = true; } out += `<li>${line.replace(/^\s*\d+[.)] /, "")}</li>`; continue; }
+    if (inUl) { out += "</ul>"; inUl = false; }
+    if (inOl) { out += "</ol>"; inOl = false; }
+    if (/^&gt; /.test(line)) { out += `<blockquote>${line.slice(5)}</blockquote>`; continue; }
+    out += line.trim() ? `<p>${line}</p>` : "";
+  }
+  if (inUl) out += "</ul>"; if (inOl) out += "</ol>";
+  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => codeBlocks[+i]);
+}
+
+function addMsg(who, html) {
+  const div = document.createElement("div");
+  div.className = "msg " + who;
+  div.innerHTML = `<div class="who">${who === "user" ? "You" : "SkyBot"}</div><div class="bubble" dir="auto">${html}</div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div.querySelector(".bubble");
+}
+
+function showSources(meta) {
+  srcList.innerHTML = "";
+  let any = false;
+  for (const s of meta.sources || []) {
+    any = true;
+    const d = document.createElement("div");
+    d.className = "src";
+    d.innerHTML = `<span class="n">[${s.n}]</span> ${esc(s.source.split("\\").pop())}<br>
+                   <span class="u">${esc(s.unit)} · ${esc(s.category)} · score ${s.score}</span>`;
+    srcList.appendChild(d);
+  }
+  if ((meta.nav || []).length) {
+    any = true;
+    const d = document.createElement("div");
+    d.className = "src";
+    d.innerHTML = `<b>📍 Menu paths:</b><br>` + meta.nav.map(n =>
+      `<div style="margin-top:4px"><b>${esc(n.name)}</b><br><span class="u">${esc(n.path)}</span></div>`).join("");
+    srcList.appendChild(d);
+  }
+  if ((meta.webrefs || []).length) {
+    any = true;
+    const d = document.createElement("div");
+    d.className = "src";
+    d.innerHTML = `<b>🌐 Official schema:</b><br>` + meta.webrefs.map(w =>
+      `<div style="margin-top:4px"><b>${esc(w.table)}</b> · ${w.cols} columns —
+       <a href="${esc(w.sap_url)}" target="_blank" style="color:var(--accent)">SAP Help</a> ·
+       <a href="${esc(w.erpref_url)}" target="_blank" style="color:var(--accent)">erpref</a></div>`).join("");
+    srcList.appendChild(d);
+  }
+  if ((meta.schema_tables || []).length) {
+    any = true;
+    const d = document.createElement("div");
+    d.className = "src";
+    d.innerHTML = `<b>Schema attached:</b><br>` +
+      meta.schema_tables.map(t => `<span class="chip">${t}</span>`).join("");
+    srcList.appendChild(d);
+  }
+  srcPanel.style.display = any ? "block" : "none";
+}
+
+async function ask(text) {
+  if (!text.trim()) return;
+  document.getElementById("sugs")?.remove();
+  addMsg("user", esc(text));
+  history.push({ role: "user", content: text });
+  q.value = ""; send.disabled = true;
+  const bubble = addMsg("bot", '<span class="typing">Searching documentation…</span>');
+  let answer = "";
+  try {
+    const resp = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, history: history.slice(0, -1) }),
+    });
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const events = buf.split("\n\n"); buf = events.pop();
+      for (const ev of events) {
+        const lines = ev.split("\n");
+        const type = (lines.find(l => l.startsWith("event: ")) || "event: data").slice(7);
+        const data = lines.filter(l => l.startsWith("data: ")).map(l => l.slice(6)).join("");
+        if (!data) continue;
+        if (type === "meta") showSources(JSON.parse(data));
+        else if (type === "done") continue;
+        else { answer += JSON.parse(data); bubble.innerHTML = md(answer); chat.scrollTop = chat.scrollHeight; }
+      }
+    }
+  } catch (e) {
+    bubble.innerHTML += `<p>⚠️ ${esc(String(e))}</p>`;
+  }
+  history.push({ role: "assistant", content: answer });
+  send.disabled = false; q.focus();
+}
+
+send.onclick = () => ask(q.value);
+q.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q.value); } };
+document.querySelectorAll(".sug").forEach(s => s.onclick = () => ask(s.textContent));
+q.focus();
+
+// ---------------- Knowledge base UI ----------------
+const overlay = document.getElementById("overlay");
+const modalAdd = document.getElementById("modalAdd");
+const modalList = document.getElementById("modalList");
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 3500);
+}
+const modalKey = document.getElementById("modalKey");
+function openModal(which) {
+  modalAdd.style.display = which === "add" ? "block" : "none";
+  modalList.style.display = which === "list" ? "block" : "none";
+  modalKey.style.display = which === "key" ? "block" : "none";
+  overlay.classList.add("open");
+}
+function closeModal() { overlay.classList.remove("open"); }
+overlay.onclick = e => { if (e.target === overlay) closeModal(); };
+document.getElementById("kbCancel").onclick = closeModal;
+document.getElementById("kbClose").onclick = closeModal;
+
+document.getElementById("kbAddBtn").onclick = async () => {
+  const sel = document.getElementById("kbTopic");
+  if (!sel.options.length) {
+    const data = await (await fetch("/api/knowledge")).json();
+    sel.innerHTML = data.topics.map(t => `<option>${t}</option>`).join("");
+  }
+  openModal("add");
+  document.getElementById("kbTitle").focus();
+};
+
+document.getElementById("kbSave").onclick = async () => {
+  const body = {
+    title: document.getElementById("kbTitle").value,
+    topic: document.getElementById("kbTopic").value,
+    author: document.getElementById("kbAuthor").value,
+    content: document.getElementById("kbContent").value,
+  };
+  const r = await (await fetch("/api/knowledge", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })).json();
+  if (!r.ok) { toast("⚠️ " + (r.error || "Failed to save")); return; }
+  closeModal();
+  document.getElementById("kbTitle").value = "";
+  document.getElementById("kbContent").value = "";
+  toast(`✅ Saved — ${r.chunks_added} chunk(s) indexed, searchable now`);
+  refreshStatus();
+};
+
+document.getElementById("kbListBtn").onclick = async () => {
+  const data = await (await fetch("/api/knowledge")).json();
+  const box = document.getElementById("kbEntries");
+  box.innerHTML = data.entries.length ? "" :
+    "<div class='note'>No entries yet — click ➕ Add Knowledge to write the first one.</div>";
+  for (const e of data.entries) {
+    const d = document.createElement("div");
+    d.className = "kbentry";
+    d.innerHTML = `<button class="del" data-f="${e.file}">🗑 delete</button>
+      <div class="t" dir="auto">${esc(e.title)}</div>
+      <div class="m">${esc(e.topic)} · by ${esc(e.author)} · ${esc(e.created)}</div>
+      <div dir="auto">${esc(e.preview)}${e.chars > 180 ? "…" : ""}</div>`;
+    box.appendChild(d);
+  }
+  box.querySelectorAll(".del").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete this knowledge entry?")) return;
+    const r = await (await fetch("/api/knowledge/" + b.dataset.f, { method: "DELETE" })).json();
+    if (r.ok) { toast("Entry deleted"); document.getElementById("kbListBtn").click(); refreshStatus(); }
+  });
+  openModal("list");
+};
+
+function refreshStatus() {
+  fetch("/api/status").then(r => r.json()).then(s => {
+    document.getElementById("status").innerHTML =
+      `🧠 <b>${s.provider}</b> · ${s.model} · ${s.documents} docs / ${s.chunks} chunks`;
+  });
+}
+
+// ---------------- API key setup ----------------
+const keyInput = document.getElementById("keyInput");
+const keyStatus = document.getElementById("keyStatus");
+
+document.getElementById("keyShow").onchange = e =>
+  keyInput.type = e.target.checked ? "text" : "password";
+
+async function openKeyModal(firstRun) {
+  const s = await (await fetch("/api/settings")).json();
+  const heading = document.getElementById("keyHeading");
+  const intro = document.getElementById("keyIntro");
+  const steps = document.getElementById("keySteps");
+  const remove = document.getElementById("keyRemove");
+  keyInput.value = "";
+  keyStatus.textContent = "";
+  if (s.has_key) {
+    heading.textContent = "⚙️ AI key settings";
+    intro.innerHTML = `Currently using <b>${esc(s.provider)}</b> (${esc(s.model)}) with key
+      <code>${esc(s.masked)}</code>, loaded from ${esc(s.source)}.<br>
+      Paste a new key below to replace it.`;
+    steps.style.display = "none";
+    remove.style.display = "inline-block";
+    keyInput.placeholder = "Paste a new key to replace the current one";
+  } else {
+    heading.textContent = firstRun ? "👋 Welcome to SkyBot — one quick step" : "🔑 Connect your AI key";
+    intro.innerHTML = `SkyBot uses your own free Google Gemini key, so you get your own quota and
+      nothing is shared. It is saved on this computer only — you enter it once.`;
+    steps.style.display = "block";
+    remove.style.display = "none";
+  }
+  document.getElementById("keySkip").textContent =
+    s.has_key ? "Close" : "Continue without a key";
+  openModal("key");
+  keyInput.focus();
+}
+
+document.getElementById("setBtn").onclick = () => openKeyModal(false);
+document.getElementById("keySkip").onclick = closeModal;
+
+document.getElementById("keySave").onclick = async () => {
+  const key = keyInput.value.trim();
+  if (!key) { keyStatus.innerHTML = "⚠️ Paste a key first."; return; }
+  keyStatus.innerHTML = "⏳ Verifying the key with the provider…";
+  const r = await (await fetch("/api/settings", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ api_key: key }),
+  })).json();
+  if (!r.ok) { keyStatus.innerHTML = `❌ ${esc(r.error)}`; return; }
+  keyStatus.innerHTML = `✅ ${esc(r.message)}`;
+  refreshStatus();
+  setTimeout(() => { closeModal(); toast(`✅ Connected to ${r.provider} — ask away!`); }, 900);
+};
+
+document.getElementById("keyRemove").onclick = async () => {
+  if (!confirm("Remove the saved key? SkyBot will fall back to quote-only mode.")) return;
+  await fetch("/api/settings", { method: "DELETE" });
+  closeModal(); refreshStatus(); toast("Key removed");
+};
+
+// First run: no key saved yet -> show the setup box straight away.
+fetch("/api/settings").then(r => r.json()).then(s => {
+  if (!s.has_key) openKeyModal(true);
+});
+</script>
+</body>
+</html>
