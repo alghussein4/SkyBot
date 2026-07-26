@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SkyBot — SAP B1 Assistant</title>
+<link rel="icon" href="/static/skytech-logo.webp">
 <style>
   :root {
     --bg: #0d1220; --panel: #151c30; --panel2: #1b2440; --border: #27314f;
@@ -16,9 +17,11 @@
          flex-direction: column; }
   header { display: flex; align-items: center; gap: 12px; padding: 12px 20px;
            background: var(--panel); border-bottom: 1px solid var(--border); }
-  header .logo { width: 34px; height: 34px; border-radius: 9px; display: grid;
-                 place-items: center; background: linear-gradient(135deg, var(--accent), #7b5cf0);
-                 font-size: 18px; }
+  /* SkyTech wordmark is navy on transparent, so it sits on a white tile to
+     stay legible against the dark UI. */
+  header .logo { display: grid; place-items: center; background: #fff;
+                 border-radius: 9px; padding: 6px 10px; }
+  header .logo img { height: 22px; width: auto; display: block; }
   header h1 { font-size: 17px; margin: 0; font-weight: 600; }
   header .sub { font-size: 12px; color: var(--muted); }
   #status { margin-left: auto; font-size: 12px; color: var(--muted);
@@ -114,10 +117,10 @@
 </head>
 <body>
 <header>
-  <div class="logo">☁️</div>
+  <div class="logo"><img src="/static/skytech-logo.webp" alt="SkyTech"></div>
   <div>
     <h1>SkyBot</h1>
-    <div class="sub">SAP Business One HANA Assistant · SkyTech</div>
+    <div class="sub">SAP Business One HANA Assistant</div>
   </div>
   <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
     <button class="hbtn primary" id="kbAddBtn">➕ Add Knowledge</button>

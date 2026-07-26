@@ -1,37 +1,62 @@
-"""One-off: generate skybot.ico — a friendly robot-cloud on a blue gradient."""
+"""Build skybot.ico from the SkyTech logo.
+
+    SkyBotVenv\\Scripts\\python.exe tools\\make_icon.py
+
+The logo is a wide wordmark in navy and light blue on a transparent
+background, so it is placed on a white rounded tile: that fills the square
+icon canvas and keeps the navy readable against dark taskbars and title bars.
+
+Requires Pillow (`pip install pillow`) — a build-time dependency only, which is
+why it is not in requirements.txt. The generated skybot.ico is committed.
+"""
+
+from pathlib import Path
+
 from PIL import Image, ImageDraw
 
-def draw(size: int) -> Image.Image:
-    s = size
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    # Rounded-square gradient background (blue -> violet)
-    r = max(2, s // 5)
-    for y in range(s):
-        t = y / max(1, s - 1)
-        color = (int(79 + (123 - 79) * t), int(142 + (92 - 142) * t), int(247 + (240 - 247) * t), 255)
-        d.line([(0, y), (s, y)], fill=color)
-    # Round the corners via mask
-    mask = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, s - 1, s - 1], radius=r, fill=255)
-    img.putalpha(mask)
-    # Robot head: white rounded rect
-    m = s * 0.22
-    head = [m, s * 0.30, s - m, s * 0.78]
-    d.rounded_rectangle(head, radius=max(1, s // 10), fill=(255, 255, 255, 235))
-    # Antenna
-    d.line([(s * 0.5, s * 0.30), (s * 0.5, s * 0.18)], fill=(255, 255, 255, 235), width=max(1, s // 24))
-    d.ellipse([s * 0.5 - s * 0.045, s * 0.135, s * 0.5 + s * 0.045, s * 0.225], fill=(53, 194, 143, 255))
-    # Eyes
-    ew = s * 0.075
-    for cx in (s * 0.38, s * 0.62):
-        d.ellipse([cx - ew, s * 0.46 - ew, cx + ew, s * 0.46 + ew], fill=(13, 18, 32, 255))
-    # Smile
-    d.arc([s * 0.36, s * 0.50, s * 0.64, s * 0.68], start=20, end=160,
-          fill=(13, 18, 32, 255), width=max(1, s // 28))
-    return img
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "static" / "skytech-logo.webp"
+TARGET = ROOT / "skybot.ico"
 
-base = draw(256)
-base.save(r"X:\SkyBot\skybot.ico",
-          sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-print("icon written")
+SIZES = [256, 128, 64, 48, 32, 24, 16]
+MARGIN = 0.06          # tile inset, as a fraction of the canvas
+PADDING = 0.10         # gap between the tile edge and the wordmark
+
+
+def render(size: int, logo: Image.Image) -> Image.Image:
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+
+    # White rounded tile, drawn oversized then downsampled for smooth corners.
+    ss = 4
+    tile = Image.new("RGBA", (size * ss, size * ss), (0, 0, 0, 0))
+    inset = int(size * MARGIN * ss)
+    ImageDraw.Draw(tile).rounded_rectangle(
+        [inset, inset, size * ss - inset - 1, size * ss - inset - 1],
+        radius=int(size * ss * 0.20), fill=(255, 255, 255, 255))
+    canvas.alpha_composite(tile.resize((size, size), Image.LANCZOS))
+
+    # Wordmark, scaled to the tile width and centred.
+    usable = size * (1 - 2 * MARGIN) * (1 - 2 * PADDING)
+    w = max(1, int(usable))
+    h = max(1, int(w * logo.height / logo.width))
+    if h > usable:                      # never overflow the tile vertically
+        h = max(1, int(usable))
+        w = max(1, int(h * logo.width / logo.height))
+    canvas.alpha_composite(logo.resize((w, h), Image.LANCZOS),
+                          ((size - w) // 2, (size - h) // 2))
+    return canvas
+
+
+def main() -> None:
+    if not SOURCE.exists():
+        raise SystemExit(f"logo not found: {SOURCE}")
+    logo = Image.open(SOURCE).convert("RGBA")
+    frames = [render(s, logo) for s in SIZES]
+    frames[0].save(TARGET, format="ICO",
+                   sizes=[(s, s) for s in SIZES], append_images=frames[1:])
+    print(f"wrote {TARGET}  ({TARGET.stat().st_size / 1024:.1f} KB, "
+          f"sizes: {', '.join(str(s) for s in SIZES)})")
+
+
+if __name__ == "__main__":
+    main()
