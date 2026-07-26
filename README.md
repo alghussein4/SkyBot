@@ -5,36 +5,77 @@ HANA SQL, Crystal Reports, and Power BI questions from SkyTech's internal
 documentation — with a "never empty-handed" fallback to standard SAP B1
 knowledge, clearly labeled.
 
-> **Status: working prototype.** Runs entirely on the user's own machine —
-> no server, no company infrastructure. Requires Windows and Python 3.11+.
+> **Status: working prototype.** Runs entirely on your own machine — no server,
+> no company infrastructure. Windows only.
 
-## Install
+---
+
+# 🚀 Setup
+
+### 1. Install the prerequisites (once)
+
+[Python 3.11+](https://www.python.org/downloads/) — **tick “Add Python to PATH”**
+during installation — and [Git for Windows](https://git-scm.com/download/win).
+Reopen PowerShell afterwards, then check both are ready:
 
 ```powershell
-git clone <this-repo> SkyBot
-cd SkyBot
-.\setup.ps1
+python --version
+git --version
 ```
 
-If PowerShell refuses to run the script, use:
-`powershell -ExecutionPolicy Bypass -File .\setup.ps1`
+### 2. Clone the repository
 
-`setup.ps1` creates the `SkyBotVenv` virtual environment, installs the
-dependencies, and puts a **SkyBot** shortcut on the Desktop.
+```powershell
+git clone https://github.com/YOUR-NAME/YOUR-REPO.git SkyBot
+cd SkyBot
+```
 
-**The document index ships with this repository**, so a clone is immediately
-useful — you do not need the original documents. To index your own documents
-instead, delete `data/index/` and run
-`.\setup.ps1 -DocsDir "D:\YourDocs"`.
+### 3. Install
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+Takes about a minute. It creates the virtual environment, installs the
+dependencies, and puts a **SkyBot** icon on your Desktop. The documentation is
+already included — nothing else to download.
+
+### 4. Start it
+
+**Double-click the SkyBot icon on your Desktop.**
+
+### 5. Add your free AI key (first launch only)
+
+A welcome box appears. Then:
+
+1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with a Google account
+2. Click **Create API key** and copy it
+3. Paste it into the box and click **Verify & Save**
+
+The key is saved on your machine and never asked for again. Each person uses
+their own key, so nobody shares a rate limit.
+
+> Without a key SkyBot still works in **quote-only mode** — it finds and quotes
+> the right documentation, it just doesn’t compose the answer.
+
+### Handy commands
+
+```powershell
+git pull                                                  # get the latest version
+powershell -ExecutionPolicy Bypass -File .\SkyBotStop.ps1 # stop the background server
+powershell -ExecutionPolicy Bypass -File .\run.ps1        # run in a terminal, with live logs
+```
+
+To index your own documents instead of the bundled ones, delete `data/index/`
+and run `.\setup.ps1 -DocsDir "D:\YourDocs"`.
+
+---
 
 ## Daily use
 
 **Double-click the SkyBot icon on the Desktop.** It silently starts the server
 if it isn't already running (cleaning up any crashed instance first) and opens
 SkyBot in its own app window — no browser tabs or address bar.
-
-On first launch it asks for a **free AI key**, with step-by-step instructions.
-See *API key* below.
 
 | File | Purpose |
 |---|---|
@@ -48,10 +89,11 @@ The app is served at **http://localhost:8977**.
 
 ## What it does
 
-1. **Ingestion** (`app/ingest.py`) — scans `X:\SkyTech` (PDF, PPTX incl.
-   speaker notes, DOCX), chunks the text, and builds a BM25 index in
-   `data/index/`. Re-run it whenever documents change:
-   `SkyBotVenv\Scripts\python.exe -m app.ingest`
+1. **Ingestion** (`app/ingest.py`) — scans the documentation folder (PDF, PPTX
+   including speaker notes, DOCX), chunks the text, and builds a BM25 index in
+   `data/index/`. The folder defaults to `X:\SkyTech` and is overridden with the
+   `SKYBOT_DOCS_DIR` environment variable or `setup.ps1 -DocsDir`. Re-run it
+   whenever documents change: `SkyBotVenv\Scripts\python.exe -m app.ingest`
 2. **Retrieval** (`app/retriever.py`) — pure-Python BM25 with SAP-domain
    synonym expansion (AR→receivables, GRPO→goods receipt PO, …).
 3. **Schema grounding** (`app/sap_schema.py` + `app/webref.py`) — SQL-flavored
