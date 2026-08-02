@@ -14,15 +14,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.chunking import chunk_units  # noqa: E402
 from app.extractors import EXTRACTORS, extract_file  # noqa: E402
 from app.retriever import Retriever  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = Path(os.environ.get("SKYBOT_DOCS_DIR", r"X:\SkyTech"))
 INDEX_DIR = PROJECT_ROOT / "data" / "index"
-
-CHUNK_CHARS = 1400
-OVERLAP_CHARS = 200
 
 
 def categorize(relpath: str) -> str:
@@ -44,47 +42,6 @@ def categorize(relpath: str) -> str:
     if "zoho" in p:
         return "Zoho"
     return "General"
-
-
-def chunk_units(units: list[tuple[str, str]], source: str, category: str) -> list[dict]:
-    """Merge extracted units (pages/slides) into overlapping ~CHUNK_CHARS chunks."""
-    chunks: list[dict] = []
-    buf = ""
-    buf_units: list[str] = []
-
-    def flush() -> None:
-        nonlocal buf, buf_units
-        text = buf.strip()
-        if len(text) > 80:
-            chunks.append({
-                "text": text,
-                "source": source,
-                "unit": buf_units[0] if len(buf_units) == 1
-                        else f"{buf_units[0]}–{buf_units[-1]}",
-                "category": category,
-            })
-        buf, buf_units = "", []
-
-    for unit_label, text in units:
-        # Slides are natural chunks; long PDF pages get split below.
-        if buf and len(buf) + len(text) > CHUNK_CHARS:
-            tail = buf[-OVERLAP_CHARS:]
-            flush()
-            buf = tail + "\n"
-            buf_units = [unit_label]
-        if not buf_units or buf_units[-1] != unit_label:
-            buf_units.append(unit_label)
-        buf += text + "\n"
-        # Very long single units: split hard.
-        while len(buf) > CHUNK_CHARS * 1.6:
-            head, buf_rest = buf[:CHUNK_CHARS], buf[CHUNK_CHARS - OVERLAP_CHARS:]
-            saved_units = list(buf_units)
-            buf = head
-            flush()
-            buf = buf_rest
-            buf_units = saved_units[-1:]
-    flush()
-    return chunks
 
 
 def main() -> None:
@@ -122,7 +79,8 @@ def main() -> None:
 
     print(f"\nTotal chunks: {len(all_chunks)}")
     retriever = Retriever(INDEX_DIR)
-    retriever.build(all_chunks)
+    retriever.load()          # reuse existing vectors for unchanged text
+    retriever.build(all_chunks, progress=True)
     retriever.save()
     print(f"Index written to {INDEX_DIR}  ({time.time() - t0:.1f}s)")
 

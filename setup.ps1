@@ -38,6 +38,15 @@ Write-Host "`n[2/4] Installing dependencies..." -ForegroundColor Yellow
 & $py -m pip install -r (Join-Path $root "requirements.txt") --quiet --disable-pip-version-check
 Write-Host "Dependencies installed." -ForegroundColor Green
 
+# --- 2b. semantic search model ---------------------------------------------
+# ~130 MB, downloaded once. Without it SkyBot still works, using keyword
+# search only, so a failure here is a warning rather than an error.
+Write-Host "`n[2b/4] Fetching the semantic search model (about 130 MB, one time)..." -ForegroundColor Yellow
+& $py -c "from app import embeddings; print('  semantic search:', 'ready' if embeddings.available() else 'UNAVAILABLE - keyword search only')"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  Could not prepare the semantic model - SkyBot will use keyword search only." -ForegroundColor Red
+}
+
 # --- 3. document index ------------------------------------------------------
 Write-Host "`n[3/4] Building the document index..." -ForegroundColor Yellow
 if (Test-Path (Join-Path $root "data\index\chunks.jsonl")) {

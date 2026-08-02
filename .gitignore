@@ -22,6 +22,10 @@ server.err.log
 # second on first run, so it is never committed (loading a pickle from a repo
 # would be a code-execution risk).
 data/index/bm25.pkl
+#
+# data/index/vectors.npy IS committed: it takes ~10 minutes to regenerate, and
+# unlike a pickle a plain .npy numeric array is safe to load (numpy defaults to
+# allow_pickle=False).
 
 # Cached pages from help.sap.com / erpref.com — re-fetched on demand.
 data/webref/

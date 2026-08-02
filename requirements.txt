@@ -5,3 +5,7 @@ anthropic>=0.60
 httpx>=0.27
 python-dotenv>=1.0
 cryptography>=42.0
+
+# Semantic half of hybrid search (ONNX on CPU — no GPU, no torch).
+# If this fails to install, SkyBot still runs: search falls back to BM25 only.
+fastembed>=0.8

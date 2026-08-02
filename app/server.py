@@ -46,6 +46,15 @@ class ApiKeyIn(BaseModel):
     model: str = ""
 
 
+# Below this reranker score a chunk is treated as not really relevant, so the
+# "not found in the internal documentation" fallback kicks in instead.
+# Measured on the cross-encoder's scale: off-topic questions ("how do I bake a
+# cake") score 0.000, a correctly-answered paraphrase can score as low as 0.17,
+# and direct hits exceed 1.2. So the floor only has to clear zero — set higher
+# and genuinely-answered paraphrases get thrown away.
+MIN_HIT_SCORE = 0.02
+
+
 @app.get("/")
 def home() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
@@ -122,9 +131,12 @@ def chat(req: ChatRequest) -> StreamingResponse:
     question = req.message.strip()
     hits = retriever.search(question, k=6) if INDEX_LOADED else []
     # Drop weak tail hits so the fallback rule actually triggers on misses.
+    # Thresholds are on the reranker's scale (roughly 0-4, see app/rerank.py):
+    # an absolute floor catches "nothing relevant exists", the relative one
+    # trims the tail when there is a clear winner.
     if hits:
         top = hits[0]["score"]
-        hits = [h for h in hits if h["score"] > max(2.0, top * 0.35)]
+        hits = [h for h in hits if h["score"] > max(MIN_HIT_SCORE, top * 0.35)]
     schema_block, schema_tables = schema_context(question)
     nav_block, nav_matches = nav_context(question)
     # Official web references (SAP SDK Help 10.0 + erpref 9.3), cached locally.
