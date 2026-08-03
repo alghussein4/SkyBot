@@ -12,61 +12,155 @@ knowledge, clearly labeled.
 
 # 🚀 Setup
 
-### 1. Install the prerequisites (once)
+Ten steps, start to finish. **Allow about 15 minutes** in total and roughly
+1 GB of free disk space.
 
-[Python 3.11+](https://www.python.org/downloads/) — **tick “Add Python to PATH”**
-during installation — and [Git for Windows](https://git-scm.com/download/win).
-Reopen PowerShell afterwards, then check both are ready:
+> **In a hurry?** After step 4, `powershell -ExecutionPolicy Bypass -File .\setup.ps1`
+> does steps 5 to 8 in one command. The steps below are what it runs.
+
+---
+
+### Step 1 — Install Python
+
+Download **[Python 3.11 or newer](https://www.python.org/downloads/)** and run
+the installer.
+
+⚠️ On the first screen, **tick “Add python.exe to PATH”** before clicking
+Install. Almost every setup problem traces back to this box being unticked.
+
+### Step 2 — Install Git
+
+Download **[Git for Windows](https://git-scm.com/download/win)** and install it
+with the default options.
+
+### Step 3 — Check both are ready
+
+Close PowerShell, open a new window, and run:
 
 ```powershell
 python --version
 git --version
 ```
 
-### 2. Clone the repository
+Both must print a version number. If `python` is "not recognized", redo step 1
+and tick the PATH box.
+
+### Step 4 — Download the project
 
 ```powershell
 git clone https://github.com/YOUR-NAME/YOUR-REPO.git SkyBot
 cd SkyBot
 ```
 
-### 3. Install
+Everything after this runs **inside the SkyBot folder** — don't close the
+window or change directory.
+
+### Step 5 — Create and activate the virtual environment
+
+```powershell
+python -m venv SkyBotVenv
+```
+
+This makes a private Python installation inside the project folder, so SkyBot's
+packages never touch the rest of your machine. It creates a `SkyBotVenv` folder
+and prints nothing when it succeeds.
+
+Now **activate** it:
+
+```powershell
+.\SkyBotVenv\Scripts\Activate.ps1
+```
+
+Your prompt gains a `(SkyBotVenv)` prefix, which is how you know it worked.
+While active, plain `python` and `pip` mean *this project's* Python, not the
+one for the whole machine.
+
+**If that is blocked** with *"running scripts is disabled on this system"*,
+allow scripts for this window only, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\SkyBotVenv\Scripts\Activate.ps1
+```
+
+`-Scope Process` applies to this PowerShell window alone and disappears when
+you close it, so nothing about your machine is permanently changed.
+
+> Activation is a convenience, not a requirement. Every command below uses the
+> full `SkyBotVenv\Scripts\python.exe` path, which works whether or not the
+> environment is activated. If you did activate it, you can shorten those to
+> just `python`.
+>
+> Activation lasts only for the current window. Open a new one and you either
+> activate again or use the full path. To leave it, type `deactivate`.
+
+### Step 6 — Install the dependencies
+
+```powershell
+SkyBotVenv\Scripts\python.exe -m pip install --upgrade pip
+SkyBotVenv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Installs everything listed in `requirements.txt`. Takes 2–5 minutes.
+
+Note the path: always `SkyBotVenv\Scripts\python.exe`, never plain `python` —
+that is what puts the packages in the project's own environment.
+
+### Step 7 — Download the search models
+
+```powershell
+SkyBotVenv\Scripts\python.exe -c "from app import embeddings, rerank; print('semantic:', embeddings.status(), '| rerank:', rerank.status())"
+```
+
+Downloads the two models that let SkyBot search by meaning (~210 MB, once).
+Both should print **ready**.
+
+If either says `unavailable`, your network is blocking the download. SkyBot
+still works — it falls back to keyword search — and you can re-run this line
+later on another network.
+
+### Step 8 — Put SkyBot on your Desktop
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-**Allow about 5 minutes** and roughly 1 GB of free disk space. The step creates
-the virtual environment, installs the dependencies, downloads the two search
-models (~210 MB, once), and puts a **SkyBot** icon on your Desktop.
+It re-checks steps 5–7 — finding them already done, so they finish in seconds —
+and adds the **SkyBot** icon to your Desktop.
 
-The documentation and the full SAP table schema are already in the repository —
-neither is downloaded. Only the two search models come from the internet, and
-if your network blocks them SkyBot still installs and runs, using keyword
-search instead of meaning-based search.
+Prefer no shortcut? Skip this and start it with `.\run.ps1` instead.
 
-### 4. Start it
+### Step 9 — Start SkyBot
 
 **Double-click the SkyBot icon on your Desktop.**
 
-### 5. Add your free AI key (first launch only)
+The first launch takes a few seconds while the search index loads. SkyBot opens
+in its own window — no browser tabs.
 
-A welcome box appears. Then:
+### Step 10 — Add your free AI key
+
+A welcome box appears on first launch:
 
 1. Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and sign in with a Google account
 2. Click **Create API key** and copy it
 3. Paste it into the box and click **Verify & Save**
 
-The key is saved on your machine and never asked for again. Each person uses
-their own key, so nobody shares a rate limit.
+The key is checked immediately, saved on your machine, and never asked for
+again. Everyone uses their own key, so nobody shares a rate limit.
 
 > Without a key SkyBot still works in **quote-only mode** — it finds and quotes
-> the right documentation, it just doesn’t compose the answer.
+> the right documentation, it just doesn't write the answer.
+
+---
+
+**That's it.** The documentation and the full SAP table schema are already
+inside the repository, so there is nothing else to download or configure.
 
 ### Handy commands
 
 ```powershell
 git pull                                                  # get the latest version
+SkyBotVenv\Scripts\python.exe -m pip install -r requirements.txt   # after a git pull adds a dependency
 powershell -ExecutionPolicy Bypass -File .\SkyBotStop.ps1 # stop the background server
 powershell -ExecutionPolicy Bypass -File .\run.ps1        # run in a terminal, with live logs
 ```
