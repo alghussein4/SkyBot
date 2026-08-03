@@ -1,0 +1,284 @@
+{
+ "n": 32,
+ "elapsed_s": 14.9,
+ "MRR": 0.6742,
+ "recall": {
+  "@1": 0.5312,
+  "@3": 0.8125,
+  "@5": 0.875,
+  "@8": 0.9062
+ },
+ "misses": [
+  "a purchase order went through without the manager signing off on it",
+  "where do I store a customer's contract expiry date, there's no field for it",
+  "our invoice numbers need to restart at 1 every January"
+ ],
+ "cases": [
+  {
+   "question": "What are User-Defined Fields and how do I add one?",
+   "expected": [
+    "UserDefinedFields"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_14_CustomTools_UserDefinedFields.pptx"
+  },
+  {
+   "question": "How do approval processes work in SAP Business One?",
+   "expected": [
+    "ApprovalProcesses"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_13_CustomTools_ApprovalProcesses.pptx"
+  },
+  {
+   "question": "How do I write a query in the Query Generator?",
+   "expected": [
+    "Queries"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_11_CustomTools_Queries.pptx"
+  },
+  {
+   "question": "How do I set up alerts?",
+   "expected": [
+    "Alerts"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_12_CustomTools_Alerts.pptx"
+  },
+  {
+   "question": "How does MRP work and how do I run it?",
+   "expected": [
+    "MRP"
+   ],
+   "rank": 2,
+   "top_source": "10_00_TB1000_Logistics.pdf"
+  },
+  {
+   "question": "What inventory valuation methods are available?",
+   "expected": [
+    "Valuation",
+    "ValMethods"
+   ],
+   "rank": 3,
+   "top_source": "10_00_TB1000_Logistics.pdf"
+  },
+  {
+   "question": "How do I set up user authorizations and permissions?",
+   "expected": [
+    "Authorizations",
+    "Users_Groups"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_32_SystemSetup_GeneralAuthorizations.pptx"
+  },
+  {
+   "question": "How does internal reconciliation work?",
+   "expected": [
+    "InternalRecon"
+   ],
+   "rank": 1,
+   "top_source": "10_FinProcess_31_InternalRecon_InternalRecon.pptx"
+  },
+  {
+   "question": "How do I update a price list?",
+   "expected": [
+    "Pricelist"
+   ],
+   "rank": 1,
+   "top_source": "10_Pricing_22_Pricelist_UpdatePricelist.pptx"
+  },
+  {
+   "question": "What is data ownership and how is it configured?",
+   "expected": [
+    "DataOwnership"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_33_SystemSetup_DataOwnership.pptx"
+  },
+  {
+   "question": "How do I set up document numbering series?",
+   "expected": [
+    "DocumentMasterDataNumbering"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_34_SystemSetup_DocumentMasterDataNumbering.pptx"
+  },
+  {
+   "question": "How do user-defined values work?",
+   "expected": [
+    "UserDefinedValues"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_15_CustomTools_UserDefinedValues.pptx"
+  },
+  {
+   "question": "What is the SAP Business One implementation methodology?",
+   "expected": [
+    "ImplementationMethodology"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_21_ImplTools_ImplementationMethodology.pptx"
+  },
+  {
+   "question": "What are the key settings during implementation?",
+   "expected": [
+    "Key_Settings"
+   ],
+   "rank": 2,
+   "top_source": "10_00_TB1200_Implementation&Support.pdf"
+  },
+  {
+   "question": "How do I connect Crystal Reports to SAP Business One?",
+   "expected": [
+    "Crystal"
+   ],
+   "rank": 1,
+   "top_source": "How to Work with SAP Crystal Reports in SAP Business One.pdf"
+  },
+  {
+   "question": "How do I use Power BI with SAP Business One data?",
+   "expected": [
+    "Power BI"
+   ],
+   "rank": 2,
+   "top_source": "kb-20260726-142238-connect-power-bi-to-sap-b1-hana-the-reliable-way.md"
+  },
+  {
+   "question": "What financial reports does SAP Business One provide?",
+   "expected": [
+    "FinReports"
+   ],
+   "rank": 2,
+   "top_source": "10_00_TB1100_Accounting.pdf"
+  },
+  {
+   "question": "How does the support process and tools work?",
+   "expected": [
+    "SupportProcTool"
+   ],
+   "rank": 1,
+   "top_source": "10_Support_11_SupportProcTool.pptx"
+  },
+  {
+   "question": "I need to stop my salespeople from seeing each other's customers",
+   "expected": [
+    "DataOwnership"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_33_SystemSetup_DataOwnership.pptx"
+  },
+  {
+   "question": "a purchase order went through without the manager signing off on it",
+   "expected": [
+    "ApprovalProcesses"
+   ],
+   "rank": null,
+   "top_source": "10_00_TB1000_Logistics.pdf"
+  },
+  {
+   "question": "I want the system to email me automatically when stock runs low",
+   "expected": [
+    "Alerts"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_12_CustomTools_Alerts.pptx"
+  },
+  {
+   "question": "where do I store a customer's contract expiry date, there's no field for it",
+   "expected": [
+    "UserDefinedFields"
+   ],
+   "rank": null,
+   "top_source": "10_00_TB1000_Logistics.pdf"
+  },
+  {
+   "question": "our invoice numbers need to restart at 1 every January",
+   "expected": [
+    "DocumentMasterDataNumbering"
+   ],
+   "rank": null,
+   "top_source": "10_CS_TB1100.pdf"
+  },
+  {
+   "question": "how do I work out what the goods sitting in my warehouse are worth",
+   "expected": [
+    "Valuation",
+    "ValMethods"
+   ],
+   "rank": 4,
+   "top_source": "10_Purch_22_Issues_ReturnsCM.pptx"
+  },
+  {
+   "question": "a customer buys in bulk so they should automatically get a cheaper rate",
+   "expected": [
+    "DiscGrp",
+    "Pricing"
+   ],
+   "rank": 1,
+   "top_source": "10_Pricing_32_DiscSP_DiscGrp.pptx"
+  },
+  {
+   "question": "the system should work out what I need to manufacture and buy",
+   "expected": [
+    "MRP"
+   ],
+   "rank": 5,
+   "top_source": "10_00_TB1000_Logistics.pdf"
+  },
+  {
+   "question": "I need to pull data out of the database myself for a custom report",
+   "expected": [
+    "Queries"
+   ],
+   "rank": 8,
+   "top_source": "Crystal Reports Documentation.pdf"
+  },
+  {
+   "question": "two payments and an invoice need to be matched off against each other",
+   "expected": [
+    "InternalRecon"
+   ],
+   "rank": 2,
+   "top_source": "10_00_TB1100_Accounting.pdf"
+  },
+  {
+   "question": "what steps should we follow when rolling this out for a new client",
+   "expected": [
+    "ImplementationMethodology"
+   ],
+   "rank": 3,
+   "top_source": "10_FixedAsset_11_FixedAsset_Intro.pptx"
+  },
+  {
+   "question": "a new employee needs access but only to the sales screens",
+   "expected": [
+    "Authorizations",
+    "Users_Groups"
+   ],
+   "rank": 3,
+   "top_source": "10_Impl_33_SystemSetup_DataOwnership.pptx"
+  },
+  {
+   "question": "What does the OINV table store?",
+   "expected": [
+    "SDK Help",
+    "TB1000",
+    "Queries"
+   ],
+   "rank": 2,
+   "top_source": "How to Work with SAP Crystal Reports in SAP Business One.pdf"
+  },
+  {
+   "question": "What is the OCRD table used for?",
+   "expected": [
+    "SDK Help",
+    "TB1000",
+    "Queries"
+   ],
+   "rank": 1,
+   "top_source": "10_Impl_11_CustomTools_Queries.pptx"
+  }
+ ],
+ "mode": "hybrid + rerank"
+}

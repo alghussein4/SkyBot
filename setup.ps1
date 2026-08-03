@@ -1,4 +1,4 @@
-# SkyBot first-time setup.
+﻿# SkyBot first-time setup.
 #   1. creates the SkyBotVenv virtual environment
 #   2. installs dependencies
 #   3. builds the document index (if the documentation folder is available)
@@ -20,7 +20,7 @@ Write-Host "============" -ForegroundColor Cyan
 
 # --- 1. virtual environment -------------------------------------------------
 if (-not (Test-Path $py)) {
-    Write-Host "`n[1/4] Creating virtual environment (SkyBotVenv)..." -ForegroundColor Yellow
+    Write-Host "`n[1/5] Creating virtual environment (SkyBotVenv)..." -ForegroundColor Yellow
     $python = (Get-Command python -ErrorAction SilentlyContinue).Source
     if (-not $python) { $python = (Get-Command py -ErrorAction SilentlyContinue).Source }
     if (-not $python) {
@@ -29,17 +29,27 @@ if (-not (Test-Path $py)) {
     }
     & $python -m venv (Join-Path $root "SkyBotVenv")
 } else {
-    Write-Host "`n[1/4] Virtual environment already exists - skipping." -ForegroundColor Green
+    Write-Host "`n[1/5] Virtual environment already exists - skipping." -ForegroundColor Green
 }
 
 # --- 2. dependencies --------------------------------------------------------
-Write-Host "`n[2/4] Installing dependencies..." -ForegroundColor Yellow
+Write-Host "`n[2/5] Installing dependencies..." -ForegroundColor Yellow
 & $py -m pip install --upgrade pip --quiet --disable-pip-version-check
 & $py -m pip install -r (Join-Path $root "requirements.txt") --quiet --disable-pip-version-check
 Write-Host "Dependencies installed." -ForegroundColor Green
 
+# --- 3. search models -------------------------------------------------------
+# Both are fetched here, once, so the first question is not delayed by a
+# surprise download. Without them SkyBot still works using keyword search, so a
+# failure here is a warning rather than an error.
+Write-Host "`n[3/5] Fetching the search models (about 210 MB, one time)..." -ForegroundColor Yellow
+& $py -c "from app import embeddings, rerank; print('  semantic search :', embeddings.status()); print('  reranking model :', rerank.status())"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  Could not prepare the search models - SkyBot will use keyword search only." -ForegroundColor Red
+}
+
 # --- 3. document index ------------------------------------------------------
-Write-Host "`n[3/4] Building the document index..." -ForegroundColor Yellow
+Write-Host "`n[4/5] Building the document index..." -ForegroundColor Yellow
 if (Test-Path (Join-Path $root "data\index\chunks.jsonl")) {
     Write-Host "Index already exists - skipping. (Delete data\index to rebuild.)" -ForegroundColor Green
 } elseif (Test-Path $DocsDir) {
@@ -52,7 +62,7 @@ if (Test-Path (Join-Path $root "data\index\chunks.jsonl")) {
 }
 
 # --- 4. desktop shortcut ----------------------------------------------------
-Write-Host "`n[4/4] Creating the Desktop shortcut..." -ForegroundColor Yellow
+Write-Host "`n[5/5] Creating the Desktop shortcut..." -ForegroundColor Yellow
 $desktop = [Environment]::GetFolderPath('Desktop')
 $ws = New-Object -ComObject WScript.Shell
 $lnk = $ws.CreateShortcut((Join-Path $desktop "SkyBot.lnk"))

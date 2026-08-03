@@ -1,7 +1,27 @@
+# Web app
 fastapi>=0.115
 uvicorn>=0.30
+
+# Document extraction
 pypdf>=5.0
-anthropic>=0.60
+cryptography>=42.0        # required by pypdf to open AES-encrypted PDFs
+
+# HTTP (LLM providers, live SAP schema lookups)
 httpx>=0.27
+
+# Settings / API key handling
 python-dotenv>=1.0
-cryptography>=42.0
+
+# Retrieval
+numpy>=2.0                # vector maths for semantic search
+fastembed>=0.8            # embeddings + cross-encoder reranking (ONNX, CPU only).
+                          # If this fails to install, SkyBot still runs — search
+                          # falls back to keyword-only.
+
+# Optional LLM provider. Only needed for Anthropic keys; Gemini and Groq use
+# plain HTTP via httpx. Safe to remove if the team standardises on Gemini.
+anthropic>=0.60
+
+# Not required to run SkyBot:
+#   pillow      -> only for tools/make_icon.py (regenerating the app icon)
+#   pyinstaller -> only if building a standalone .exe

@@ -36,9 +36,14 @@ cd SkyBot
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-Takes about a minute. It creates the virtual environment, installs the
-dependencies, and puts a **SkyBot** icon on your Desktop. The documentation is
-already included — nothing else to download.
+**Allow about 5 minutes** and roughly 1 GB of free disk space. The step creates
+the virtual environment, installs the dependencies, downloads the two search
+models (~210 MB, once), and puts a **SkyBot** icon on your Desktop.
+
+The documentation and the full SAP table schema are already in the repository —
+neither is downloaded. Only the two search models come from the internet, and
+if your network blocks them SkyBot still installs and runs, using keyword
+search instead of meaning-based search.
 
 ### 4. Start it
 
@@ -69,6 +74,16 @@ powershell -ExecutionPolicy Bypass -File .\run.ps1        # run in a terminal, w
 To index your own documents instead of the bundled ones, delete `data/index/`
 and run `.\setup.ps1 -DocsDir "D:\YourDocs"`.
 
+### If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `python : The term ... is not recognized` | Python is not on PATH. Reinstall it and tick **Add Python to PATH**, then reopen PowerShell. |
+| `running scripts is disabled on this system` | Use the full command above, including `-ExecutionPolicy Bypass`. |
+| Setup says *"semantic search: UNAVAILABLE"* | The model host is unreachable (often a corporate network). SkyBot works with keyword search; re-run `setup.ps1` on a different network to enable the rest. |
+| Desktop icon does nothing | Check `launcher.log` in the SkyBot folder, then run `.\run.ps1` to see live errors. |
+| Answers say *"quote-only mode"* | No AI key configured — click **⚙️** and add one. |
+
 ---
 
 ## Daily use
@@ -94,9 +109,23 @@ The app is served at **http://localhost:8977**.
    `data/index/`. The folder defaults to `X:\SkyTech` and is overridden with the
    `SKYBOT_DOCS_DIR` environment variable or `setup.ps1 -DocsDir`. Re-run it
    whenever documents change: `SkyBotVenv\Scripts\python.exe -m app.ingest`
-2. **Retrieval** (`app/retriever.py`) — pure-Python BM25 with SAP-domain
-   synonym expansion (AR→receivables, GRPO→goods receipt PO, …).
-3. **Schema grounding** (`app/sap_schema.py` + `app/webref.py`) — SQL-flavored
+2. **Chunking** (`app/chunking.py`) — splits on structure, not character count:
+   headings, paragraphs and runs of numbered steps. A procedure is never cut in
+   half, and every chunk keeps the heading it sits under.
+3. **Retrieval** (`app/retriever.py`) — three stages:
+   - **BM25** (pure Python) with SAP synonym and Arabic expansion — catches
+     exact identifiers like `OINV`, `TB1200` or an error number.
+   - **Semantic search** (`app/embeddings.py`, fastembed/bge-small on CPU) —
+     catches meaning, so "stop my salespeople seeing each other's customers"
+     finds the *Data Ownership* lesson even with no shared vocabulary.
+   - **Reciprocal Rank Fusion** merges the two rankings, then
+     **reranking** (`app/rerank.py`) re-scores ~24 candidates on term coverage,
+     exact identifiers, heading match, phrase hits and proximity, keeping the
+     best few for the model to read.
+
+   Each stage degrades gracefully: with no embedding model installed, search
+   falls back to BM25 only and still works.
+4. **Schema grounding** (`app/sap_schema.py` + `app/webref.py`) — SQL-flavored
    questions get a curated quick-reference PLUS the **official schema fetched
    live** from the SAP B1 10.0 SDK Help (help.sap.com) and erpref.com (9.3 —
    adds FK relations and value meanings). Any of the ~2,800 standard tables
@@ -106,10 +135,10 @@ The app is served at **http://localhost:8977**.
    in the search index, so "which table stores X?" gets official answers.
    *Production upgrade path:* add live `SYS.TABLE_COLUMNS` from the customer's
    HANA for UDFs/UDTs.
-4. **Answering** (`app/llm.py`) — tiered "never empty-handed" prompt:
+5. **Answering** (`app/llm.py`) — tiered "never empty-handed" prompt:
    grounded answer with `[n]` citations first; labeled general-SAP-knowledge
    fallback second; never a bare "I don't know".
-5. **Expert Knowledge Base** (`app/knowledge.py`) — the "➕ Add Knowledge"
+6. **Expert Knowledge Base** (`app/knowledge.py`) — the "➕ Add Knowledge"
    button in the UI. Senior consultants write their experience (title, topic,
    author, content); each entry is saved as markdown in `data/knowledge/`,
    indexed **immediately** (no restart), ranked **above** the standard
@@ -191,11 +220,34 @@ X:\SkyBot
 - **`data/knowledge/`** — knowledge-base entries are per-user runtime content.
 - **`SkyBotVenv/`** — recreated by `setup.ps1`.
 
-## Prototype limits & next steps
+## Retrieval roadmap
 
-- Retrieval is lexical (BM25). Next: add dense embeddings (fastembed/bge) as
-  a hybrid signal.
-- Schema reference is curated, not live. Next: `hdbcli` + read-only HANA user
-  for `get_schema` / `EXPLAIN PLAN` SQL validation (agentic tools).
-- Single-user, localhost only. Next: auth + a small shared gateway holding
-  API keys, per the laptop-deployment plan.
+Ordered by impact. The first three are implemented; see `tests/eval_retrieval.py`
+for the measured effect of each.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | **Structure-aware chunking** — split on headers, sections and complete steps instead of a fixed character count, so SAP procedures are never sliced mid-step | ✅ done |
+| 2 | **Hybrid search** — semantic embeddings fused with BM25, so exact identifiers (`OINV`, error codes, transaction names) still match precisely while meaning-based matches are also found | ✅ done |
+| 3 | **Reranking** — retrieve ~20 candidates, re-score them jointly against the question, keep the best few | ✅ done |
+| 4 | **Metadata filtering** — tag chunks by module, document type, version and date, and filter before searching, to stop cross-contamination between modules and handle SAP version differences | planned |
+| 5 | **Evaluation** — a fixed set of real SAP questions with known-good sources, scored on every change so improvements are measured rather than guessed | ✅ harness in `tests/` |
+
+Advanced, only if needed:
+
+- **Query enhancement** (HyDE, query decomposition) — for when users phrase
+  questions very differently from the documentation.
+- **Agentic / Self-RAG** — the model decides when to retrieve, judges what it
+  got back, and critiques its own answer.
+- **Knowledge-graph layer** — for multi-hop questions; 3–5× the cost, likely
+  overkill at this corpus size.
+
+## Other limits & next steps
+
+- **13 training videos (2.68 GB) are not indexed at all** — no text to extract.
+  Next: Whisper transcription so they become searchable and citable.
+- Schema reference is curated plus live web lookups, but not connected to a
+  real database. Next: `hdbcli` + a read-only HANA user for customer-specific
+  UDFs/UDTs and `EXPLAIN PLAN` SQL validation.
+- Single-user, localhost only. Next: auth + a shared service for the expert
+  knowledge base, so entries reach the whole team.

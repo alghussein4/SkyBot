@@ -114,10 +114,29 @@ class BM25Index:
 
 
 class Retriever:
+    """Hybrid retrieval: BM25 for exact SAP identifiers, embeddings for meaning,
+    fused with Reciprocal Rank Fusion, then reranked.
+
+    Each stage is optional. Without vectors it is BM25-only (the original
+    behaviour); reranking can be switched off per call."""
+
+    RRF_K = 60          # standard RRF damping constant
+    # Tuned on tests/eval_retrieval.py. A wider retrieval pool (20) measured
+    # slightly worse than 10: it lets more plausible-but-wrong chunks reach the
+    # reranker, which occasionally promotes one. Differences at this corpus
+    # size are ~1 question, so these are sensible defaults rather than optima.
+    RETRIEVE_N = 10     # pulled from EACH retriever before fusion (cheap)
+    CANDIDATES = 10     # survivors handed to the reranker (the expensive part)
+
     def __init__(self, index_dir: Path) -> None:
         self.index_dir = index_dir
         self.chunks: list[dict] = []
         self.bm25 = BM25Index()
+        self.vectors = None          # (n_chunks, DIM) float32, or None
+        # text -> vector, kept across rebuilds. Positional reuse is not safe:
+        # the server adds or removes knowledge chunks before re-indexing, so
+        # chunk i no longer corresponds to vector i.
+        self._vec_by_text: dict[str, object] = {}
 
     # ------------------------------------------------------------ persistence
 
@@ -128,6 +147,9 @@ class Retriever:
                 f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
         with open(self.index_dir / "bm25.pkl", "wb") as f:
             pickle.dump(self.bm25, f)
+        if self.vectors is not None:
+            from app import embeddings
+            embeddings.save_vectors(self.index_dir / "vectors.npy", self.vectors)
 
     def load(self) -> bool:
         """Load the index. Only chunks.jsonl is required — the BM25 search
@@ -138,6 +160,7 @@ class Retriever:
             return False
         with open(chunks_path, encoding="utf-8") as f:
             self.chunks = [json.loads(line) for line in f if line.strip()]
+        self._load_vectors()
 
         bm25_path = self.index_dir / "bm25.pkl"
         if bm25_path.exists():
@@ -157,25 +180,115 @@ class Retriever:
             pass  # read-only install folder: just rebuild on each start
         return True
 
+    def _load_vectors(self) -> None:
+        from app import embeddings
+        self.vectors = embeddings.load_vectors(self.index_dir / "vectors.npy",
+                                               len(self.chunks))
+        if self.vectors is not None:
+            self._vec_by_text = {c["text"]: self.vectors[i]
+                                 for i, c in enumerate(self.chunks)}
+
     # ------------------------------------------------------------ build/query
 
-    def build(self, chunks: list[dict]) -> None:
+    def build(self, chunks: list[dict], embed: bool = True,
+              progress: bool = False) -> None:
+        """Index `chunks`. Vectors for text already embedded are reused, so
+        adding one knowledge entry re-encodes one chunk, not the whole corpus."""
+        cached = self._vec_by_text
+        if not cached and self.vectors is not None:
+            n = min(len(self.vectors), len(self.chunks))
+            cached = {self.chunks[i]["text"]: self.vectors[i] for i in range(n)}
+
         self.chunks = chunks
         self.bm25 = BM25Index()
         self.bm25.build([c["text"] for c in chunks])
+        self.vectors = None
+        if not embed:
+            return
+
+        from app import embeddings
+        if not embeddings.available():
+            if progress:
+                print("  embeddings unavailable — index will be BM25-only")
+            return
+
+        import numpy as np
+
+        todo = [i for i, c in enumerate(chunks) if c["text"] not in cached]
+        if progress:
+            print(f"  embedding {len(todo)} new chunks "
+                  f"({len(chunks) - len(todo)} reused)…", flush=True)
+        fresh = embeddings.encode([chunks[i]["text"] for i in todo]) if todo else None
+
+        matrix = np.zeros((len(chunks), embeddings.DIM), dtype="float32")
+        pos = 0
+        for i, chunk in enumerate(chunks):
+            hit = cached.get(chunk["text"])
+            if hit is None:
+                matrix[i] = fresh[pos]
+                pos += 1
+            else:
+                matrix[i] = hit
+        self.vectors = matrix
+        self._vec_by_text = {c["text"]: matrix[i] for i, c in enumerate(chunks)}
 
     KB_BOOST = 1.3  # senior expert notes outrank generic courseware
 
-    def search(self, query: str, k: int = 8) -> list[dict]:
-        hits = []
-        for doc_id, score in self.bm25.search(query, k=k * 2):
+    # ------------------------------------------------------------ retrieval
+
+    def _semantic_ranking(self, query: str, n: int) -> list[int]:
+        """Chunk ids ordered by embedding similarity; empty if unavailable."""
+        if self.vectors is None:
+            return []
+        from app import embeddings
+        qv = embeddings.encode_query(query)
+        if qv is None:
+            return []
+        import numpy as np
+
+        sims = self.vectors @ qv
+        n = min(n, len(sims))
+        top = np.argpartition(-sims, n - 1)[:n]
+        return [int(i) for i in top[np.argsort(-sims[top])]]
+
+    def search(self, query: str, k: int = 8, rerank: bool = True,
+               explain: bool = False) -> list[dict]:
+        """Hybrid search. Falls back to BM25-only when embeddings are absent."""
+        n = max(self.RETRIEVE_N, k)
+        lexical = [doc_id for doc_id, _ in self.bm25.search(query, k=n)]
+        semantic = self._semantic_ranking(query, n)
+
+        if not semantic:
+            # BM25-only: keep the original ordering and boost.
+            fused = {doc_id: 1.0 / (self.RRF_K + rank)
+                     for rank, doc_id in enumerate(lexical, 1)}
+        else:
+            # Reciprocal Rank Fusion — combines rankings without needing the
+            # two score scales to be comparable.
+            fused: dict[int, float] = {}
+            for ranking in (lexical, semantic):
+                for rank, doc_id in enumerate(ranking, 1):
+                    fused[doc_id] = fused.get(doc_id, 0.0) + 1.0 / (self.RRF_K + rank)
+
+        order = sorted(fused.items(), key=lambda kv: kv[1], reverse=True)
+        pool = max(self.CANDIDATES, k) if rerank else n
+        candidates = []
+        for doc_id, score in order[:pool]:
             chunk = dict(self.chunks[doc_id])
+            chunk["fusion_score"] = score
+            candidates.append(chunk)
+
+        if rerank:
+            from app.rerank import rerank as rerank_fn
+            return rerank_fn(query, candidates, k=k, explain=explain)
+
+        for chunk in candidates:
+            score = chunk["fusion_score"]
             if chunk.get("category") == "Expert Knowledge":
                 score *= self.KB_BOOST
-            chunk["score"] = round(score, 3)
-            hits.append(chunk)
-        hits.sort(key=lambda c: c["score"], reverse=True)
-        return hits[:k]
+            chunk["score"] = round(score, 5)
+        candidates.sort(key=lambda c: c["score"], reverse=True)
+        return candidates[:k]
 
     def rebuild_from_chunks(self) -> None:
         """Re-index the current chunk list in place (after live KB changes)."""
