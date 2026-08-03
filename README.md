@@ -48,27 +48,10 @@ and tick the PATH box.
 
 ### Step 4 — Download the project
 
-First pick where it should live, then clone into it:
-
 ```powershell
-mkdir C:\SkyTech
-cd C:\SkyTech
 git clone https://github.com/YOUR-NAME/YOUR-REPO.git SkyBot
 cd SkyBot
 ```
-
-You end up with everything under `C:\SkyTech\SkyBot`.
-
-⚠️ **Do not put it in Desktop, Documents, or any OneDrive folder.** A finished
-install is about 12,000 files (~0.3 GB), nearly all of them the virtual
-environment. OneDrive will try to sync every one of them: it is slow, it eats
-your cloud storage, and files locked mid-sync can make the install fail. Any
-plain local folder is fine — `C:\SkyTech`, `C:\Tools`, `D:\Apps`.
-
-> `git clone <url> SkyBot` **creates** the SkyBot folder for you. Don't make a
-> folder called `SkyBot` first and clone inside it, or you get `SkyBot\SkyBot`.
-> If you did already make the folder, `cd` into it and clone with a dot
-> instead: `git clone <url> .`
 
 Everything after this runs **inside the SkyBot folder** — don't close the
 window or change directory.
