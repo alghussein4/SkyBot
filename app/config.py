@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -41,10 +42,30 @@ def provider_for_key(key: str) -> tuple[str, str, str] | None:
 
 # ------------------------------------------------------------------ storage
 
+AUDIT_LOG = CONFIG_DIR / "key-events.log"
+
+
+def _audit(event: str) -> None:
+    """Record key add/remove/read-failure. Without this a vanished key is
+    indistinguishable from one that was never set, and there is no trail."""
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        with open(AUDIT_LOG, "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {event}\n")
+    except Exception:
+        pass
+
+
 def load_config() -> dict:
+    if not CONFIG_FILE.exists():
+        return {}
     try:
         return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception as exc:
+        # Previously this returned {} silently, so a corrupt or locked file
+        # looked exactly like "no key configured".
+        _audit(f"READ FAILED ({exc.__class__.__name__}: {exc}) — "
+               f"treating as no key")
         return {}
 
 
@@ -54,11 +75,13 @@ def save_config(data: dict) -> None:
 
 
 def clear_key() -> None:
+    had = bool(load_config().get("api_key"))
     cfg = load_config()
     cfg.pop("api_key", None)
     cfg.pop("provider", None)
     cfg.pop("model", None)
     save_config(cfg)
+    _audit(f"KEY CLEARED (a key {'was' if had else 'was not'} present)")
 
 
 def set_key(key: str, model: str = "") -> dict:
@@ -68,6 +91,7 @@ def set_key(key: str, model: str = "") -> dict:
     cfg.update({"api_key": key.strip(), "provider": provider,
                 "model": model.strip() or default_model})
     save_config(cfg)
+    _audit(f"KEY SAVED (provider={provider}, ...{key.strip()[-4:]})")
     return cfg
 
 

@@ -36,9 +36,14 @@ cd SkyBot
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-Takes about a minute. It creates the virtual environment, installs the
-dependencies, and puts a **SkyBot** icon on your Desktop. The documentation is
-already included — nothing else to download.
+**Allow about 5 minutes** and roughly 1 GB of free disk space. The step creates
+the virtual environment, installs the dependencies, downloads the two search
+models (~210 MB, once), and puts a **SkyBot** icon on your Desktop.
+
+The documentation and the full SAP table schema are already in the repository —
+neither is downloaded. Only the two search models come from the internet, and
+if your network blocks them SkyBot still installs and runs, using keyword
+search instead of meaning-based search.
 
 ### 4. Start it
 
@@ -68,6 +73,16 @@ powershell -ExecutionPolicy Bypass -File .\run.ps1        # run in a terminal, w
 
 To index your own documents instead of the bundled ones, delete `data/index/`
 and run `.\setup.ps1 -DocsDir "D:\YourDocs"`.
+
+### If something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `python : The term ... is not recognized` | Python is not on PATH. Reinstall it and tick **Add Python to PATH**, then reopen PowerShell. |
+| `running scripts is disabled on this system` | Use the full command above, including `-ExecutionPolicy Bypass`. |
+| Setup says *"semantic search: UNAVAILABLE"* | The model host is unreachable (often a corporate network). SkyBot works with keyword search; re-run `setup.ps1` on a different network to enable the rest. |
+| Desktop icon does nothing | Check `launcher.log` in the SkyBot folder, then run `.\run.ps1` to see live errors. |
+| Answers say *"quote-only mode"* | No AI key configured — click **⚙️** and add one. |
 
 ---
 

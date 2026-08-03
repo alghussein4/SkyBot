@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
+import threading
 from pathlib import Path
 
 import httpx
@@ -29,6 +31,91 @@ _HEADERS = {"User-Agent": "SkyBot/1.0 (internal SAP B1 assistant; cached lookups
 
 _TAG_RE = re.compile(r"<[^>]+>")
 
+# Complete offline schema: all 2,844 tables / 107,105 columns, built once by
+# tools/fetch_all_tables.py and shipped with the project. Read-only here.
+DB_PATH = CACHE_DIR / "schema.db"
+_db_local = threading.local()
+
+# The tables a consultant actually works in. Used only to rank reverse lookups:
+# alphabetical order would answer "which tables have CardCode?" with obscure
+# accumulator tables before OCRD.
+COMMON_TABLES = {
+    "OCRD", "OCRB", "OCPR", "OITM", "OITW", "OWHS", "OSLP", "OHEM", "OUSR",
+    "OACT", "OCRN", "OCTG", "OJDT", "JDT1", "ORCT", "OVPM", "OBNK",
+    "OQUT", "QUT1", "ORDR", "RDR1", "ODLN", "DLN1", "OINV", "INV1",
+    "ORIN", "RIN1", "ORDN", "OPQT", "OPOR", "POR1", "OPDN", "PDN1",
+    "OPCH", "PCH1", "ORPC", "OIGN", "IGN1", "OIGE", "IGE1", "OWTR", "WTR1",
+    "OINM", "OSRI", "OSRN", "OBTN", "OBTQ", "OPLN", "ITM1", "OSPP",
+}
+
+
+def _db() -> "sqlite3.Connection | None":
+    """Per-thread read-only connection, or None if the file is absent."""
+    conn = getattr(_db_local, "conn", None)
+    if conn is not None:
+        return conn
+    if not DB_PATH.exists():
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True,
+                               check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+    except Exception:
+        return None
+    _db_local.conn = conn
+    return conn
+
+
+def db_stats() -> dict:
+    conn = _db()
+    if conn is None:
+        return {"available": False}
+    return {"available": True,
+            "tables": conn.execute("SELECT COUNT(*) FROM tables").fetchone()[0],
+            "columns": conn.execute("SELECT COUNT(*) FROM columns").fetchone()[0]}
+
+
+def find_tables_with_column(column: str, limit: int = 25) -> list[dict]:
+    """Reverse lookup — which tables contain a column with this name?
+
+    Only possible because every table was fetched: answering it needs the whole
+    schema at once, not just the table someone happened to ask about.
+    """
+    conn = _db()
+    if conn is None or not column.strip():
+        return []
+    rows = conn.execute(
+        "SELECT c.table_name, c.description, c.type, t.description AS table_desc "
+        "FROM columns c LEFT JOIN tables t ON t.name = c.table_name "
+        "WHERE c.name = ? COLLATE NOCASE", (column.strip(),)).fetchall()
+
+    def rank(row) -> tuple:
+        name = row["table_name"]
+        desc = (row["table_desc"] or "")
+        return (
+            0 if name in COMMON_TABLES else 1,   # the tables consultants use daily
+            2 if name.startswith("A") else 0,    # "A" tables are history copies
+            1 if "History" in desc else 0,
+            0 if name.startswith("O") else 1,    # "O" tables are the objects
+            len(name), name,
+        )
+
+    return [dict(r) for r in sorted(rows, key=rank)[:limit]]
+
+
+def search_columns(term: str, limit: int = 25) -> list[dict]:
+    """Find columns whose name or description mentions `term`."""
+    conn = _db()
+    if conn is None or len(term.strip()) < 3:
+        return []
+    like = f"%{term.strip()}%"
+    rows = conn.execute(
+        "SELECT table_name, name, description, type FROM columns "
+        "WHERE name LIKE ? OR description LIKE ? "
+        "ORDER BY LENGTH(description), table_name LIMIT ?",
+        (like, like, limit)).fetchall()
+    return [dict(r) for r in rows]
+
 
 def _strip(html: str) -> str:
     return _TAG_RE.sub("", html).replace("\xa0", " ").replace("&amp;", "&").strip()
@@ -37,7 +124,10 @@ def _strip(html: str) -> str:
 # ------------------------------------------------------------ table name list
 
 def known_tables() -> set[str]:
-    """All official table/topic names, from the cached SDK Help index."""
+    """All official table names — from the schema database when present."""
+    conn = _db()
+    if conn is not None:
+        return {r[0] for r in conn.execute("SELECT name FROM tables")}
     cache = CACHE_DIR / "_tables.json"
     if cache.exists():
         return set(json.loads(cache.read_text(encoding="utf-8")))
@@ -114,8 +204,33 @@ def _fetch_erpref(table: str) -> dict[str, dict]:
 # ------------------------------------------------------------ public API
 
 def get_table_reference(table: str) -> dict | None:
-    """Merged official reference for one table, cached on disk."""
+    """Merged official reference for one table.
+
+    Order: the bundled schema database (instant, offline, complete) -> the
+    older per-table JSON cache -> a live fetch for anything still missing.
+    """
     table = table.upper()
+
+    conn = _db()
+    if conn is not None:
+        row = conn.execute(
+            "SELECT columns_json, sources FROM tables WHERE name = ?",
+            (table,)).fetchone()
+        if row:
+            columns = json.loads(row["columns_json"])
+            # The bulk fetcher stores constraints as "allowed"; the rest of the
+            # app expects "values". Normalise here so both sources agree.
+            for c in columns:
+                c.setdefault("values", c.pop("allowed", ""))
+                c.setdefault("relation", "")
+                c.setdefault("desc", "")
+                c.setdefault("type", "")
+                c.setdefault("length", "")
+            return {"table": table, "columns": columns,
+                    "sources": [s for s in (row["sources"] or "").split(", ") if s],
+                    "sap_url": f"{SAP_BASE}/{table}.html",
+                    "erpref_url": f"{ERPREF_BASE}/Table/Detail/{table}"}
+
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache = CACHE_DIR / f"{table}.json"
     if cache.exists():
@@ -186,6 +301,47 @@ def _pick_columns(ref: dict, question: str, limit: int = 60) -> list[dict]:
     return result[:limit]
 
 
+_REVERSE_Q_RE = re.compile(
+    r"\b(which|what)\s+tables?\b|\bwhere\s+(is|are|do|does|can)\b|"
+    r"\btables?\s+(contain|have|store|with)\b|\bstored\s+in\b", re.I)
+
+
+def column_lookup_context(question: str, limit: int = 12) -> tuple[str, list[dict]]:
+    """Answer 'which table holds column X' by searching all 107,105 columns.
+
+    Only possible with the complete schema present; returns ("", []) otherwise.
+    """
+    if _db() is None or not _REVERSE_Q_RE.search(question):
+        return "", []
+
+    # Candidate column names, most specific first: exact-case identifiers the
+    # user typed, then any word long enough to be a column name.
+    seen, hits = set(), []
+    candidates = re.findall(r"\b[A-Z][A-Za-z]{2,}[A-Za-z0-9]*\b", question)
+    candidates += [w for w in re.findall(r"\b[A-Za-z]{4,}\b", question)]
+    for cand in candidates:
+        if cand.lower() in seen:
+            continue
+        seen.add(cand.lower())
+        found = find_tables_with_column(cand, limit=limit)
+        if found:
+            hits = found
+            column = cand
+            break
+    else:
+        return "", []
+
+    lines = [f"COLUMN LOOKUP — tables containing a column named "
+             f"\"{column}\" ({len(hits)} shown, from the complete SAP B1 schema):"]
+    for h in hits:
+        desc = h.get("description") or ""
+        tbl = h.get("table_desc") or ""
+        lines.append(f"  {h['table_name']}"
+                     + (f" ({tbl})" if tbl else "")
+                     + (f" — {column}: {desc}" if desc else ""))
+    return "\n".join(lines), hits
+
+
 def webref_context(question: str, tables: list[str],
                    max_tables: int = 3) -> tuple[str, list[dict]]:
     """(prompt block, [{table, sap_url, erpref_url, cols}]) for detected tables."""
@@ -197,14 +353,14 @@ def webref_context(question: str, tables: list[str],
         lines = [f"OFFICIAL SCHEMA — {table} ({len(ref['columns'])} columns; "
                  f"source: {', '.join(ref['sources'])}):"]
         for c in _pick_columns(ref, question):
-            bits = [c["name"]]
-            if c["type"]:
-                bits.append(f"({c['type']}{',' + str(c['length']) if c['length'] else ''})")
-            if c["desc"]:
+            bits = [c.get("name", "")]
+            if c.get("type"):
+                bits.append(f"({c['type']}{',' + str(c['length']) if c.get('length') else ''})")
+            if c.get("desc"):
                 bits.append(f"— {c['desc']}")
-            if c["relation"]:
+            if c.get("relation"):
                 bits.append(f"[FK → {c['relation']}]")
-            if c["values"]:
+            if c.get("values"):
                 bits.append(f"[values: {c['values']}]")
             lines.append("  " + " ".join(bits))
         blocks.append("\n".join(lines))

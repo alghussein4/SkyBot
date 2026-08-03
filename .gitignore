@@ -28,7 +28,12 @@ data/index/bm25.pkl
 # allow_pickle=False).
 
 # Cached pages from help.sap.com / erpref.com — re-fetched on demand.
-data/webref/
+# EXCEPT schema.db: the complete SAP B1 schema (2,844 tables / 107,105 columns),
+# built once by tools/fetch_all_tables.py. It is committed so a clone has the
+# whole schema offline — rebuilding it means ~8,500 requests to those sites,
+# which should happen once for the company, not once per colleague.
+data/webref/*
+!data/webref/schema.db
 
 # Knowledge-base entries are per-user runtime content, not app source.
 data/knowledge/*

@@ -140,6 +140,12 @@ def chat(req: ChatRequest) -> StreamingResponse:
     schema_block, schema_tables = schema_context(question)
     nav_block, nav_matches = nav_context(question)
     # Official web references (SAP SDK Help 10.0 + erpref 9.3), cached locally.
+    # "Which table holds column X?" — needs the full schema, so it only works
+    # once tools/fetch_all_tables.py has been run.
+    col_block, col_hits = webref.column_lookup_context(question)
+    if col_block:
+        schema_block = (schema_block + "\n\n" + col_block).strip()
+
     tables = webref.detect_tables(question, extra_candidates=schema_tables)
     webrefs: list[dict] = []
     if tables:
