@@ -146,6 +146,11 @@ def chat(req: ChatRequest) -> StreamingResponse:
     if col_block:
         schema_block = (schema_block + "\n\n" + col_block).strip()
 
+    # "What is object type 17?" / "object type for a sales order?"
+    obj_block, _obj_hits = webref.object_type_context(question)
+    if obj_block:
+        schema_block = (schema_block + "\n\n" + obj_block).strip()
+
     tables = webref.detect_tables(question, extra_candidates=schema_tables)
     webrefs: list[dict] = []
     if tables:

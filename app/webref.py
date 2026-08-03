@@ -301,6 +301,69 @@ def _pick_columns(ref: dict, question: str, limit: int = 60) -> list[dict]:
     return result[:limit]
 
 
+def object_type(code: str) -> dict | None:
+    """What is object type 17? -> Sales Order (ORDR)."""
+    conn = _db()
+    if conn is None:
+        return None
+    try:
+        row = conn.execute(
+            "SELECT code, name, table_name, primary_key, source, verified "
+            "FROM object_types WHERE code = ?", (str(code).strip(),)).fetchone()
+    except sqlite3.Error:
+        return None                      # table absent on older databases
+    return dict(row) if row else None
+
+
+def object_type_for(term: str, limit: int = 6) -> list[dict]:
+    """Reverse: 'sales order' or 'ORDR' -> object type 17."""
+    conn = _db()
+    if conn is None or len(term.strip()) < 2:
+        return []
+    like = f"%{term.strip()}%"
+    try:
+        rows = conn.execute(
+            "SELECT code, name, table_name, primary_key, verified FROM object_types "
+            "WHERE name LIKE ? OR table_name = ? COLLATE NOCASE "
+            "ORDER BY verified DESC, LENGTH(name) LIMIT ?",
+            (like, term.strip(), limit)).fetchall()
+    except sqlite3.Error:
+        return []
+    return [dict(r) for r in rows]
+
+
+_OBJTYPE_Q_RE = re.compile(
+    r"\bobject\s*type\b|\bobjtype\b|\bdoc(?:ument)?\s*type\s*(?:code|number)\b", re.I)
+
+
+def object_type_context(question: str) -> tuple[str, list[dict]]:
+    """Answer 'what is object type 17?' / 'object type for a sales order?'."""
+    if _db() is None or not _OBJTYPE_Q_RE.search(question):
+        return "", []
+
+    hits: list[dict] = []
+    for code in re.findall(r"\b\d{1,10}\b", question):
+        found = object_type(code)
+        if found:
+            hits.append(found)
+    if not hits:
+        # No number given — try the words after "object type for a …"
+        m = re.search(r"(?:object\s*type|objtype)\s*(?:code\s*)?(?:for|of)?\s*"
+                      r"(?:an?\s+|the\s+)?([A-Za-z/ ]{3,30})", question, re.I)
+        if m:
+            hits = object_type_for(m.group(1).strip())
+
+    if not hits:
+        return "", []
+
+    lines = ["SAP B1 OBJECT TYPES (numeric codes used in ObjType columns):"]
+    for h in hits:
+        note = "" if h.get("verified") else "  [community-sourced, unconfirmed]"
+        lines.append(f"  {h['code']} = {h['name']}  (table {h['table_name']},"
+                     f" key {h['primary_key']}){note}")
+    return "\n".join(lines), hits
+
+
 _REVERSE_Q_RE = re.compile(
     r"\b(which|what)\s+tables?\b|\bwhere\s+(is|are|do|does|can)\b|"
     r"\btables?\s+(contain|have|store|with)\b|\bstored\s+in\b", re.I)
